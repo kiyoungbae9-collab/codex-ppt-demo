@@ -1,0 +1,69 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { DATA_DIR, DB_PATH, FILES_DIR, ROOT } from './config.js';
+
+let db;
+
+export function openDb(file = DB_PATH) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(FILES_DIR, { recursive: true });
+  db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(fs.readFileSync(path.join(ROOT, 'server', 'schema.sql'), 'utf8'));
+  return db;
+}
+
+export function getDb() {
+  if (!db) throw new Error('DB not opened');
+  return db;
+}
+
+export function closeDb() {
+  if (db) db.close();
+  db = undefined;
+}
+
+const plain = (row) => (row ? { ...row } : row);
+
+export function one(sql, ...params) {
+  return plain(getDb().prepare(sql).get(...params));
+}
+
+export function all(sql, ...params) {
+  return getDb().prepare(sql).all(...params).map(plain);
+}
+
+export function run(sql, ...params) {
+  const r = getDb().prepare(sql).run(...params);
+  return { changes: Number(r.changes), id: Number(r.lastInsertRowid) };
+}
+
+let txDepth = 0;
+export function tx(fn) {
+  const d = getDb();
+  if (txDepth > 0) return fn();
+  d.exec('BEGIN IMMEDIATE');
+  txDepth++;
+  try {
+    const out = fn();
+    d.exec('COMMIT');
+    return out;
+  } catch (e) {
+    d.exec('ROLLBACK');
+    throw e;
+  } finally {
+    txDepth--;
+  }
+}
+
+/** 순번 발급: key 별로 1,2,3... (트랜잭션 안에서 호출) */
+export function nextSequence(key) {
+  run('INSERT INTO sequences(key, value) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET value = value + 1', key);
+  return one('SELECT value FROM sequences WHERE key = ?', key).value;
+}
+
+export function peekSequence(key) {
+  const r = one('SELECT value FROM sequences WHERE key = ?', key);
+  return (r?.value || 0) + 1;
+}

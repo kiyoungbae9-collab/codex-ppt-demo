@@ -1,0 +1,6 @@
+node_modules/
+web/dist/
+# 운영 데이터(DB·발행 문서·암호화 키)는 저장소에 올리지 않는다
+data/
+e2e-output/
+*.log

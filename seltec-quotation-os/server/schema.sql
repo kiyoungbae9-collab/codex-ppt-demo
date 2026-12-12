@@ -1,0 +1,323 @@
+-- SELTEC Quotation OS V1.1 schema (SQLite)
+-- 공식 발행된 견적 버전(quote_versions.status='issued')과 저장 파일(files)은 트리거로 수정·삭제가 차단된다.
+
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  dept TEXT,
+  role TEXT NOT NULL CHECK (role IN ('admin','manager','staff')),
+  password_hash TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_by INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS sequences (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  biz_no TEXT,
+  ceo TEXT,
+  industry TEXT,
+  address TEXT,
+  phone TEXT,
+  fax TEXT,
+  email TEXT,
+  memo TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  name TEXT NOT NULL,
+  dept TEXT,
+  title TEXT,
+  email TEXT,
+  phone TEXT,
+  mobile TEXT,
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  memo TEXT,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS sites (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  name TEXT NOT NULL,
+  address TEXT,
+  region TEXT,
+  phone TEXT,
+  memo TEXT,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  name TEXT NOT NULL,
+  business_type TEXT CHECK (business_type IN ('PRODUCT','SERVICE')),
+  status TEXT NOT NULL DEFAULT '진행',
+  memo TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+-- 표준가격 품목 (PRODUCT: 제품/옵션/부속품/설치/운송, SERVICE: 부품/인건비/출장비/점검/유지보수/기타)
+CREATE TABLE IF NOT EXISTS price_items (
+  id INTEGER PRIMARY KEY,
+  domain TEXT NOT NULL CHECK (domain IN ('PRODUCT','SERVICE')),
+  category TEXT NOT NULL,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  spec TEXT,
+  parent_id INTEGER REFERENCES price_items(id),
+  region TEXT,
+  equipment_model TEXT,
+  description TEXT,
+  default_notes TEXT,
+  web_url TEXT,
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (domain, code)
+);
+
+-- 가격 등록/승인 이력: 승인(approved)된 가격만 공식 단가로 사용된다.
+CREATE TABLE IF NOT EXISTS price_versions (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES price_items(id),
+  price INTEGER NOT NULL CHECK (price >= 0),
+  effective_from TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','superseded')),
+  note TEXT,
+  requested_by INTEGER REFERENCES users(id),
+  requested_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decision_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY,
+  original_name TEXT NOT NULL,
+  stored_path TEXT NOT NULL UNIQUE,
+  mime TEXT,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  category TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  doc_type TEXT NOT NULL,
+  domain TEXT NOT NULL CHECK (domain IN ('PRODUCT','SERVICE','COMMON')),
+  item_id INTEGER REFERENCES price_items(id),
+  quote_id INTEGER REFERENCES quotes(id),
+  file_id INTEGER NOT NULL REFERENCES files(id),
+  description TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS equipment (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  site_id INTEGER REFERENCES sites(id),
+  item_id INTEGER REFERENCES price_items(id),
+  model TEXT NOT NULL,
+  serial_no TEXT,
+  install_date TEXT,
+  warranty_months INTEGER,
+  warranty_end TEXT,
+  status TEXT NOT NULL DEFAULT '가동',
+  memo TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS as_tickets (
+  id INTEGER PRIMARY KEY,
+  receipt_no TEXT NOT NULL UNIQUE,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  contact_id INTEGER REFERENCES contacts(id),
+  site_id INTEGER REFERENCES sites(id),
+  equipment_id INTEGER REFERENCES equipment(id),
+  received_at TEXT NOT NULL,
+  channel TEXT,
+  service_type TEXT NOT NULL,
+  symptom TEXT,
+  request TEXT,
+  status TEXT NOT NULL DEFAULT '접수' CHECK (status IN ('접수','견적','작업예정','작업중','완료','취소')),
+  engineer TEXT,
+  visit_date TEXT,
+  completed_at TEXT,
+  result TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS quotes (
+  id INTEGER PRIMARY KEY,
+  quote_no TEXT NOT NULL UNIQUE,
+  business_type TEXT NOT NULL CHECK (business_type IN ('PRODUCT','SERVICE')),
+  customer_id INTEGER REFERENCES customers(id),
+  project_id INTEGER REFERENCES projects(id),
+  as_ticket_id INTEGER REFERENCES as_tickets(id),
+  title TEXT,
+  service_type TEXT,
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft','review','issued','sent','negotiating','won','lost','cancelled')),
+  owner_id INTEGER REFERENCES users(id),
+  won_amount INTEGER,
+  won_at TEXT,
+  closed_note TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS quote_versions (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quotes(id),
+  version_no INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  revision_type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued')),
+  data_json TEXT NOT NULL,
+  supply_amount INTEGER NOT NULL DEFAULT 0,
+  vat_amount INTEGER NOT NULL DEFAULT 0,
+  total_amount INTEGER NOT NULL DEFAULT 0,
+  change_note TEXT,
+  pdf_file_id INTEGER REFERENCES files(id),
+  detail_pdf_file_id INTEGER REFERENCES files(id),
+  pdf_sha256 TEXT,
+  issued_at TEXT,
+  issued_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (quote_id, version_no)
+);
+
+CREATE TABLE IF NOT EXISTS quote_events (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quotes(id),
+  version_id INTEGER REFERENCES quote_versions(id),
+  event TEXT NOT NULL,
+  detail TEXT,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS quote_comments (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER NOT NULL REFERENCES quotes(id),
+  version_id INTEGER REFERENCES quote_versions(id),
+  kind TEXT NOT NULL DEFAULT 'comment' CHECK (kind IN ('comment','negotiation','customer')),
+  body TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS emails (
+  id INTEGER PRIMARY KEY,
+  quote_id INTEGER REFERENCES quotes(id),
+  version_id INTEGER REFERENCES quote_versions(id),
+  business_type TEXT,
+  customer_id INTEGER REFERENCES customers(id),
+  from_addr TEXT,
+  to_addrs TEXT NOT NULL,
+  cc_addrs TEXT,
+  bcc_addrs TEXT,
+  subject TEXT NOT NULL,
+  body_html TEXT NOT NULL,
+  body_text TEXT,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL CHECK (status IN ('sending','sent','failed')),
+  error_code TEXT,
+  error_message TEXT,
+  message_id TEXT,
+  smtp_response TEXT,
+  retry_of INTEGER REFERENCES emails(id),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  sent_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ai_logs (
+  id INTEGER PRIMARY KEY,
+  feature TEXT NOT NULL,
+  business_type TEXT,
+  quote_id INTEGER,
+  provider TEXT NOT NULL,
+  input_json TEXT,
+  output_json TEXT,
+  status TEXT NOT NULL,
+  error TEXT,
+  accepted INTEGER,
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_quotes_customer ON quotes(customer_id);
+CREATE INDEX IF NOT EXISTS idx_quotes_type_status ON quotes(business_type, status);
+CREATE INDEX IF NOT EXISTS idx_versions_quote ON quote_versions(quote_id);
+CREATE INDEX IF NOT EXISTS idx_price_versions_item ON price_versions(item_id, status);
+CREATE INDEX IF NOT EXISTS idx_emails_quote ON emails(quote_id);
+CREATE INDEX IF NOT EXISTS idx_tickets_equipment ON as_tickets(equipment_id);
+
+-- 발행된 견적 버전은 변경/삭제 불가
+CREATE TRIGGER IF NOT EXISTS trg_issued_version_no_update
+BEFORE UPDATE ON quote_versions WHEN OLD.status = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_VERSION_IMMUTABLE'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_issued_version_no_delete
+BEFORE DELETE ON quote_versions WHEN OLD.status = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_VERSION_IMMUTABLE'); END;
+
+-- 저장된 파일 레코드는 추가만 가능 (덮어쓰기 금지)
+CREATE TRIGGER IF NOT EXISTS trg_files_no_update
+BEFORE UPDATE ON files
+BEGIN SELECT RAISE(ABORT, 'FILE_RECORD_IMMUTABLE'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_files_no_delete
+BEFORE DELETE ON files
+BEGIN SELECT RAISE(ABORT, 'FILE_RECORD_IMMUTABLE'); END;
+
+-- 발송 기록은 'sending' 상태에서 결과(sent/failed)로 한 번만 확정된다
+CREATE TRIGGER IF NOT EXISTS trg_emails_finalized
+BEFORE UPDATE ON emails WHEN OLD.status <> 'sending'
+BEGIN SELECT RAISE(ABORT, 'EMAIL_LOG_IMMUTABLE'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_emails_no_delete
+BEFORE DELETE ON emails
+BEGIN SELECT RAISE(ABORT, 'EMAIL_LOG_IMMUTABLE'); END;

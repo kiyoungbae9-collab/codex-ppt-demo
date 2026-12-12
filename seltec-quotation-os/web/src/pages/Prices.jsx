@@ -1,0 +1,257 @@
+import { useState } from 'react';
+import { api } from '../api.js';
+import { useApp } from '../App.jsx';
+import { Card, ErrorBox, fmtDate, fmtDateTime, Icon, Modal, MoneyInput, Spinner, useLoad, useToast, won } from '../components/ui.jsx';
+import { PRICE_STATUS, PRODUCT_PRICE_CATEGORIES, SERVICE_PRICE_CATEGORIES } from '@shared/constants.js';
+import { todayIso } from '@shared/calc.js';
+
+export const REGIONS = ['서울', '경기', '인천', '충청', '강원', '경상', '전라', '제주'];
+const PSTATUS_TONE = { pending: 'amber', approved: 'green', rejected: 'red', superseded: 'gray' };
+
+/** 품목 등록/수정 (제품·AS 공통) */
+export function ItemForm({ domain, row, items, onClose, onSaved }) {
+  const toast = useToast();
+  const cats = domain === 'SERVICE' ? SERVICE_PRICE_CATEGORIES : PRODUCT_PRICE_CATEGORIES;
+  const [f, setF] = useState(() => row || { domain, category: Object.keys(cats)[0], spec: domain === 'SERVICE' ? '' : 'SET', sort: 100, active: 1 });
+  const on = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    try {
+      const body = { ...f, parent_id: f.parent_id || null };
+      const r = row ? await api.put(`/api/items/${row.id}`, body) : await api.post('/api/items', body);
+      toast('저장했습니다.', 'ok');
+      onSaved(r);
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  };
+  const products = (items || []).filter((i) => i.category === 'product' && i.id !== row?.id);
+  return (
+    <Modal title={row ? '품목 수정' : '품목 등록'} size="lg" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={save}>저장</button></>}>
+      <div className="grid2">
+        <div className="form wide">
+          <label className="req">분류</label>
+          <select className="inp" value={f.category} onChange={on('category')}>{Object.entries(cats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <label>품목코드</label>
+          <input className="inp" value={f.code || ''} onChange={on('code')} placeholder="비우면 자동 생성" disabled={Boolean(row)} />
+          <label className="req">품목명</label>
+          <input className="inp" value={f.name || ''} onChange={on('name')} />
+          <label>규격/단위</label>
+          <input className="inp" value={f.spec || ''} onChange={on('spec')} placeholder={domain === 'SERVICE' ? '시간, 일, 회, EA' : 'SET, EA, 식'} />
+          {domain === 'PRODUCT' && f.category !== 'product' && (
+            <>
+              <label>상위 제품</label>
+              <select className="inp" value={f.parent_id || ''} onChange={(e) => setF({ ...f, parent_id: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">공통 (모든 제품)</option>
+                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </>
+          )}
+          {domain === 'SERVICE' && (
+            <>
+              <label>지역</label>
+              <select className="inp" value={f.region || ''} onChange={on('region')}><option value="">해당 없음</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select>
+              <label>대상 장비 모델</label>
+              <input className="inp" value={f.equipment_model || ''} onChange={on('equipment_model')} placeholder="비우면 공통" />
+            </>
+          )}
+          <label>정렬 순서</label>
+          <input className="inp" type="number" value={f.sort ?? 100} onChange={on('sort')} />
+          <label>사용</label>
+          <label className="row"><input type="checkbox" checked={f.active !== 0} onChange={(e) => setF({ ...f, active: e.target.checked ? 1 : 0 })} /> 견적 작성에 사용</label>
+        </div>
+        <div className="form wide">
+          <label>설명</label>
+          <textarea className="inp" rows={3} value={f.description || ''} onChange={on('description')} placeholder="견적서 비고 기본값" />
+          {domain === 'PRODUCT' && (
+            <>
+              <label>기본 특이사항</label>
+              <textarea className="inp" rows={5} value={f.default_notes || ''} onChange={on('default_notes')} placeholder="한 줄에 하나씩. 이 제품을 견적에 넣으면 특이사항에 자동 반영됩니다." />
+              <label>제품 소개 웹 링크</label>
+              <input className="inp" value={f.web_url || ''} onChange={on('web_url')} placeholder="https://" />
+            </>
+          )}
+        </div>
+      </div>
+      <p className="muted small">가격은 품목 저장 후 [가격 등록]으로 입력하며, 승인권자가 승인해야 공식 단가가 됩니다.</p>
+    </Modal>
+  );
+}
+
+/** 품목 가격 이력 + 가격 등록 + 승인/반려 */
+export function PriceDetail({ itemId, onClose, onChanged }) {
+  const toast = useToast();
+  const { user } = useApp();
+  const canManage = ['manager', 'admin'].includes(user.role);
+  const { data: item, error, setData } = useLoad(() => api.get(`/api/items/${itemId}`), [itemId]);
+  const [f, setF] = useState({ price: '', effectiveFrom: todayIso(), note: '' });
+  const [decision, setDecision] = useState('');
+  const submit = async () => {
+    try {
+      setData(await api.post(`/api/items/${itemId}/prices`, f));
+      setF({ price: '', effectiveFrom: todayIso(), note: '' });
+      toast('가격을 등록했습니다. 승인 후 공식 단가로 적용됩니다.', 'ok');
+      onChanged();
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  };
+  const decide = async (id, ok) => {
+    try {
+      setData(await api.post(`/api/prices/${id}/${ok ? 'approve' : 'reject'}`, { note: decision }));
+      setDecision('');
+      toast(ok ? '승인했습니다. 이제 견적에 공식 단가로 적용됩니다.' : '반려했습니다.', 'ok');
+      onChanged();
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  };
+  return (
+    <Modal title={item ? `${item.name} — 표준가격` : '표준가격'} size="lg" onClose={onClose}>
+      {error && <ErrorBox error={error} />}
+      {!item ? <Spinner /> : (
+        <>
+          <div className="grid4" style={{ marginBottom: 14 }}>
+            <div className="kpi card"><div className="k">공식 단가 (승인)</div><div className="v">{item.approved_price != null ? `${won(item.approved_price)}원` : '미등록'}</div><div className="s">{item.approved_from ? `${item.approved_from}부터 · ${item.approved_by_name || ''}` : ''}</div></div>
+            <div className="kpi card"><div className="k">승인 대기</div><div className="v">{item.pending_price != null ? `${won(item.pending_price)}원` : '-'}</div><div className="s">{item.pending_by_name || ''}</div></div>
+            <div className="kpi card"><div className="k">품목코드</div><div className="v" style={{ fontSize: 16 }}>{item.code}</div><div className="s">{item.spec}</div></div>
+            <div className="kpi card"><div className="k">분류</div><div className="v" style={{ fontSize: 16 }}>{{ ...PRODUCT_PRICE_CATEGORIES, ...SERVICE_PRICE_CATEGORIES }[item.category]}</div><div className="s">{item.region || item.equipment_model || item.parent_name || ''}</div></div>
+          </div>
+          {canManage ? (
+            <Card title="가격 등록 (승인 요청)">
+              <div className="row" style={{ flexWrap: 'wrap' }}>
+                <div style={{ width: 160 }}><MoneyInput value={f.price} onChange={(v) => setF({ ...f, price: v })} placeholder="단가 (원)" data-testid="price-input" /></div>
+                <input className="inp" type="date" style={{ width: 150 }} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} title="적용 시작일" />
+                <input className="inp grow" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="등록 사유 (예: 2027년 단가 조정)" />
+                <button className="btn primary" onClick={submit} data-testid="price-submit">등록</button>
+              </div>
+            </Card>
+          ) : (
+            <div className="alert info"><Icon name="info" size={15} /> 가격 등록·승인은 승인권자(관리자) 권한이 필요합니다.</div>
+          )}
+          <h4 style={{ margin: '16px 0 8px' }}>가격 이력</h4>
+          <table className="tbl">
+            <thead><tr><th className="num">단가</th><th>적용일</th><th>상태</th><th>등록</th><th>처리</th><th>메모</th><th style={{ width: 220 }} /></tr></thead>
+            <tbody>
+              {item.prices.map((p) => (
+                <tr key={p.id}>
+                  <td className="num"><b>{won(p.price)}</b></td>
+                  <td className="small">{p.effective_from}</td>
+                  <td><span className={`badge ${PSTATUS_TONE[p.status]}`}>{PRICE_STATUS[p.status]}</span></td>
+                  <td className="small">{p.requested_by_name}<div className="muted">{fmtDateTime(p.requested_at)}</div></td>
+                  <td className="small">{p.decided_by_name}<div className="muted">{fmtDateTime(p.decided_at)}</div></td>
+                  <td className="small">{p.note}{p.decision_note && <div className="muted">→ {p.decision_note}</div>}</td>
+                  <td>
+                    {p.status === 'pending' && canManage && (
+                      <div className="row">
+                        <input className="inp" style={{ width: 90 }} placeholder="의견" value={decision} onChange={(e) => setDecision(e.target.value)} />
+                        <button className="btn sm primary" onClick={() => decide(p.id, true)} data-testid="price-approve">승인</button>
+                        <button className="btn sm" onClick={() => decide(p.id, false)}>반려</button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!item.prices.length && <tr><td colSpan={7} className="c muted" style={{ padding: 18 }}>등록된 가격이 없습니다.</td></tr>}
+            </tbody>
+          </table>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export default function Prices({ domain }) {
+  const { user } = useApp();
+  const toast = useToast();
+  const canManage = ['manager', 'admin'].includes(user.role);
+  const cats = domain === 'SERVICE' ? SERVICE_PRICE_CATEGORIES : PRODUCT_PRICE_CATEGORIES;
+  const [cat, setCat] = useState('');
+  const [q, setQ] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const items = useLoad(() => api.get(`/api/items?domain=${domain}&includeInactive=1`), [domain]);
+  const pending = useLoad(() => api.get(`/api/prices/pending?domain=${domain}`), [domain]);
+  const reload = () => {
+    items.reload();
+    pending.reload();
+  };
+  const list = (items.data || []).filter((i) => (!cat || i.category === cat) && (!q || `${i.name} ${i.code} ${i.region || ''} ${i.equipment_model || ''}`.toLowerCase().includes(q.toLowerCase())));
+  const quick = async (id, ok) => {
+    try {
+      await api.post(`/api/prices/${id}/${ok ? 'approve' : 'reject'}`, {});
+      toast(ok ? '승인했습니다.' : '반려했습니다.', 'ok');
+      reload();
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  };
+  return (
+    <div>
+      <div className="page-head">
+        <h1>{domain === 'SERVICE' ? 'AS 표준가격 관리' : '표준가격 관리'}</h1>
+        <span className="muted small">등록된 가격은 승인권자가 승인해야 공식 단가로 견적에 적용됩니다. 미승인 단가는 견적서에 [미승인]으로 표시되고 발행 시 확인을 요구합니다.</span>
+        <div className="right">{canManage && <button className="btn primary" onClick={() => setEdit({})}><Icon name="plus" size={16} />품목 등록</button>}</div>
+      </div>
+      {pending.data?.length > 0 && (
+        <Card title={`승인 대기 (${pending.data.length})`} className="mb">
+          <table className="tbl" data-testid="pending-table">
+            <thead><tr><th>품목</th><th>분류</th><th className="num">현재 공식 단가</th><th className="num">요청 단가</th><th>적용일</th><th>요청</th><th>사유</th><th style={{ width: 150 }} /></tr></thead>
+            <tbody>
+              {pending.data.map((p) => (
+                <tr key={p.id}>
+                  <td className="click" onClick={() => setDetail(p.item_id)}><b>{p.item_name}</b> <span className="muted small">{p.code}</span></td>
+                  <td className="small">{cats[p.category]}</td>
+                  <td className="num">{p.current_price != null ? won(p.current_price) : '-'}</td>
+                  <td className="num"><b>{won(p.price)}</b></td>
+                  <td className="small">{p.effective_from}</td>
+                  <td className="small">{p.requested_by_name}<div className="muted">{fmtDate(p.requested_at)}</div></td>
+                  <td className="small">{p.note}</td>
+                  <td>{canManage && <div className="row"><button className="btn sm primary" onClick={() => quick(p.id, true)}>승인</button><button className="btn sm" onClick={() => quick(p.id, false)}>반려</button></div>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      <Card>
+        <div className="filters">
+          <input className="inp" style={{ width: 240 }} placeholder="품목명, 코드, 지역, 장비" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="inp" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">전체 분류</option>
+            {Object.entries(cats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <span className="muted small" style={{ marginLeft: 'auto' }}>{list.length}개 품목 · 미등록 {list.filter((i) => i.approved_price == null).length}개</span>
+        </div>
+        {items.error && <ErrorBox error={items.error} />}
+        {items.loading && !items.data ? <Spinner /> : (
+          <table className="tbl" data-testid="price-table">
+            <thead><tr><th style={{ width: 130 }}>코드</th><th>품목명</th><th>분류</th><th>규격</th>{domain === 'SERVICE' ? <th>지역 / 장비</th> : <th>상위 제품</th>}<th className="num">공식 단가</th><th>승인일</th><th className="num">승인 대기</th><th style={{ width: 120 }} /></tr></thead>
+            <tbody>
+              {list.map((i) => (
+                <tr key={i.id} className={i.active ? '' : 'muted'}>
+                  <td className="small">{i.code}</td>
+                  <td className="click" onClick={() => setDetail(i.id)}><b>{i.name}</b>{!i.active && <span className="tag gray" style={{ marginLeft: 6 }}>미사용</span>}</td>
+                  <td className="small">{cats[i.category]}</td>
+                  <td className="small">{i.spec}</td>
+                  <td className="small">{domain === 'SERVICE' ? [i.region, i.equipment_model].filter(Boolean).join(' / ') : i.parent_name || ''}</td>
+                  <td className="num">{i.approved_price != null ? <b>{won(i.approved_price)}</b> : <span className="tag red">미등록</span>}</td>
+                  <td className="small">{fmtDate(i.approved_at)}</td>
+                  <td className="num">{i.pending_price != null ? <span className="tag amber">{won(i.pending_price)}</span> : ''}</td>
+                  <td>
+                    <div className="row">
+                      <button className="btn sm" onClick={() => setDetail(i.id)}>{canManage ? '가격 등록' : '이력'}</button>
+                      {canManage && <button className="btn ghost sm" onClick={() => setEdit(i)} title="품목 수정"><Icon name="edit" size={14} /></button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!list.length && <tr><td colSpan={9} className="c muted" style={{ padding: 24 }}>품목이 없습니다.</td></tr>}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      {detail && <PriceDetail itemId={detail} onClose={() => setDetail(null)} onChanged={reload} />}
+      {edit && <ItemForm domain={domain} row={edit.id ? edit : null} items={items.data} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+    </div>
+  );
+}

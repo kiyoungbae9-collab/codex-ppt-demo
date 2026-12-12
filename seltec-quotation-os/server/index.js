@@ -1,0 +1,27 @@
+process.env.TZ = process.env.TZ || 'Asia/Seoul';
+
+const { openDb, one } = await import('./db.js');
+const { seedBase, seedDemo, INITIAL_ADMIN } = await import('./seed.js');
+const { createApp } = await import('./app.js');
+const { HOST, PORT, DATA_DIR } = await import('./config.js');
+const { closePdfBrowser } = await import('./pdf.js');
+
+openDb();
+seedBase();
+if (process.env.SEED_DEMO === '1') seedDemo();
+
+const app = createApp();
+const server = app.listen(PORT, HOST, () => {
+  console.log(`SELTEC Quotation OS V1.1 실행 중: http://localhost:${PORT}`);
+  console.log(`데이터 폴더: ${DATA_DIR}`);
+  const admin = one('SELECT must_change_password FROM users WHERE username = ?', INITIAL_ADMIN.username);
+  if (admin?.must_change_password) console.log(`최초 관리자 계정: ${INITIAL_ADMIN.username} / ${INITIAL_ADMIN.password} (첫 로그인 후 반드시 변경)`);
+});
+
+async function shutdown() {
+  server.close();
+  await closePdfBrowser();
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
