@@ -5,9 +5,9 @@ import { all, one, run } from '../db.js';
 import { clearSessionCookie, HttpError, login, logout, publicUser, requireAuth, requireRole, setSessionCookie } from '../auth.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { getSetting, hasSecret, setSetting } from '../settings.js';
-import { decodeUploadName, fileRecord, readFile, storeFile } from '../storage.js';
+import { decodeUploadName, storeFile } from '../storage.js';
 import { sendTestEmail, verifySmtp } from '../mailer.js';
-import { DEFAULT_LOGO_SVG } from '../../shared/quoteTemplate.js';
+import { companyLogo } from '../branding.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -37,15 +37,11 @@ r.post('/auth/password', requireAuth, (req, res) => {
 
 // 로고는 로그인 화면에서도 쓰므로 공개
 r.get('/settings/logo', (req, res) => {
-  const company = getSetting('company');
-  const f = company.logoFileId ? fileRecord(company.logoFileId) : null;
+  const { mime, buffer, custom } = companyLogo(getSetting('company'));
   res.setHeader('Cache-Control', 'no-cache');
-  if (!f) {
-    res.setHeader('Content-Type', 'image/svg+xml');
-    return res.end(DEFAULT_LOGO_SVG);
-  }
-  res.setHeader('Content-Type', f.mime);
-  res.end(readFile(f));
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Logo-Source', custom ? 'uploaded' : 'default');
+  res.end(buffer);
 });
 
 r.use(requireAuth);

@@ -80,12 +80,12 @@ function CompanyTab({ settings, isAdmin, onSaved }) {
         <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 18, background: '#fff', textAlign: 'center' }}>
           <img key={logoKey} src={`/api/settings/logo?t=${logoKey}`} alt="로고" style={{ maxHeight: 70, maxWidth: '100%' }} />
         </div>
-        {!settings.company.logoFileId && <div className="alert warn small" style={{ marginTop: 8 }}>현재 임시 로고입니다. 회사 공식 로고 파일(PNG/SVG)을 업로드하세요.</div>}
+        <div className="muted small" style={{ marginTop: 8 }}>{settings.company.logoFileId ? '업로드한 로고를 사용 중입니다.' : '셀텍 공식 로고(기본 제공)를 사용 중입니다. 다른 로고를 쓰려면 업로드하세요. 배경이 투명한 PNG를 권장합니다.'}</div>
         {isAdmin && (
           <div className="row" style={{ marginTop: 8 }}>
             <input ref={ref} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden onChange={(e) => upload(e.target.files?.[0])} />
             <button className="btn sm" onClick={() => ref.current.click()}><Icon name="clip" size={14} />로고 업로드</button>
-            {settings.company.logoFileId && <button className="btn sm" onClick={async () => { await api.del('/api/settings/logo'); setLogoKey(Date.now()); onSaved(); }}>기본 로고로</button>}
+            {settings.company.logoFileId && <button className="btn sm" onClick={async () => { await api.del('/api/settings/logo'); setLogoKey(Date.now()); onSaved(); }}>셀텍 공식 로고로 되돌리기</button>}
           </div>
         )}
         <p className="muted small" style={{ marginTop: 12 }}>이미 발행된 견적서는 발행 시점의 회사 정보·로고로 보관되며 바뀌지 않습니다.</p>

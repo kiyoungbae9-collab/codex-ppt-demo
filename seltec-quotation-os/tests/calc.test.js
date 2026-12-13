@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeQuote, formatKoreanDate, koreanAmountWords, lineAmount, vatOf } from '../shared/calc.js';
-import { renderQuoteHtml, serviceAutoNotes, techDetailRecommended } from '../shared/quoteTemplate.js';
+import { renderQuoteHtml, renderTechDetailHtml, serviceAutoNotes, techDetailRecommended } from '../shared/quoteTemplate.js';
 
 const designData = {
   businessType: 'PRODUCT',
@@ -82,4 +82,16 @@ test('공식 견적서 HTML: 고객사·회사·합계·이하여백', () => {
   const html = renderQuoteHtml({ data: designData, company: { name: '(주)셀텍', address: '경기도 화성시 향남읍 토성로 310-21', tel: '+82-31-366-3817' }, quoteNo: 'SEL-Q-P-20261211-001', versionLabel: 'V1.0', vatRate: 10 });
   for (const s of ['견', '티티에스', '(주)셀텍', '이천팔백육십팔만오천', '28,685,000', '이하여백', 'SEL-Q-P-20261211-001']) assert.ok(html.includes(s), s);
   assert.ok(!/<script/i.test(renderQuoteHtml({ data: { ...designData, header: { customerName: '<script>alert(1)</script>' } }, company: {}, quoteNo: 'X', versionLabel: 'V1.0', vatRate: 10 })), 'XSS escaped');
+});
+
+test('로고: 견적서·기술지원 내역서 모두 회사 로고 자리에 로고 이미지, 로고가 없으면 깨진 이미지 없음', () => {
+  const logoSrc = 'data:image/png;base64,AAAA';
+  const company = { name: '(주)셀텍', tel: '+82-31-366-3817' };
+  const quote = renderQuoteHtml({ data: designData, company, quoteNo: 'Q', versionLabel: 'V1.0', vatRate: 10, logoSrc });
+  assert.match(quote, /<div class="brand"><img class="logo" src="data:image\/png;base64,AAAA"/);
+  const svc = { businessType: 'SERVICE', header: { customerName: '한빛정밀' }, equipment: {}, tech: {}, costs: [], notes: [] };
+  const detail = renderTechDetailHtml({ data: svc, company, quoteNo: 'Q', versionLabel: 'V1.0', logoSrc });
+  assert.equal(detail.match(/<img[^>]+src="data:image\/png;base64,AAAA"/g)?.length, 2, '상단 로고 + 하단 발행처');
+  assert.ok(!/<img/.test(renderQuoteHtml({ data: designData, company, quoteNo: 'Q', versionLabel: 'V1.0', vatRate: 10 })));
+  assert.ok(!/<img/.test(renderTechDetailHtml({ data: svc, company, quoteNo: 'Q', versionLabel: 'V1.0' })));
 });

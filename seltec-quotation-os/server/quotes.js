@@ -6,7 +6,8 @@ import { BUSINESS_TYPES, FREE_SERVICE_TYPES, QUOTE_STATUS, REVISION_TYPES, SERVI
 import { renderQuoteHtml, renderTechDetailHtml } from '../shared/quoteTemplate.js';
 import { getSetting } from './settings.js';
 import { embeddedFontCss, htmlToPdf } from './pdf.js';
-import { fileRecord, readFile, storeFile } from './storage.js';
+import { storeFile } from './storage.js';
+import { companyLogoDataUri } from './branding.js';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -308,13 +309,6 @@ export function validateForIssue(data) {
   return { errors, warnings };
 }
 
-function logoDataUri(company) {
-  if (!company.logoFileId) return undefined;
-  const f = fileRecord(company.logoFileId);
-  if (!f) return undefined;
-  return `data:${f.mime};base64,${readFile(f).toString('base64')}`;
-}
-
 export async function renderPdfs({ data, quoteNo, versionLabel, company, watermark }) {
   const common = {
     data,
@@ -322,7 +316,7 @@ export async function renderPdfs({ data, quoteNo, versionLabel, company, waterma
     quoteNo,
     versionLabel,
     vatRate: data.vatRate ?? vatRate(),
-    logoSrc: logoDataUri(company),
+    logoSrc: companyLogoDataUri(company), // 업로드 로고 또는 셀텍 공식 로고 — 발행 문서에는 항상 로고가 들어간다
     fontCss: embeddedFontCss(),
     minRows: getSetting('quote').minRows,
     watermark,

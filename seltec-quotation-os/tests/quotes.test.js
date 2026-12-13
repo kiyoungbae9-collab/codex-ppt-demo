@@ -5,6 +5,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { client, designProductData, startApp } from './helpers.js';
 
+// 발행 PDF 에 로고 이미지가 실제로 들어갔는지 (PDF 이미지 객체 존재)
+const hasEmbeddedImage = (buf) => /\/Subtype\s*\/Image/.test(buf.toString('latin1'));
+
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).replace(/-/g, '');
 
 let app;
@@ -121,6 +124,7 @@ test('공식 발행: PDF 생성·보관 경로·SHA-256, 발행본 수정 불가
   const sha = crypto.createHash('sha256').update(pdf.data).digest('hex');
   assert.equal(sha, issuedV1.pdf_sha256);
   assert.equal(pdf.headers.get('x-file-sha256'), sha);
+  assert.ok(hasEmbeddedImage(pdf.data), '발행 견적서 PDF 에 회사 로고 포함');
 
   const dir = path.join(app.dir, 'files', 'quotes', '티티에스', '제품도입', '가공라인 절삭유 자동희석 설비 도입', quote.quote_no, 'V1.0');
   const files = fs.readdirSync(dir).sort();
@@ -225,6 +229,8 @@ test('AS 견적: 접수 연결, 번호 SEL-Q-AS-, 발행 시 기술지원 내역
   assert.ok(v.pdf_file_id && v.detail_pdf_file_id, '견적서 + 기술지원 내역서');
   const det = await admin.get(`/api/files/${v.detail_pdf_file_id}`);
   assert.equal(det.data.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(hasEmbeddedImage(det.data), '기술지원 내역서 PDF 에 회사 로고 포함');
+  assert.ok(hasEmbeddedImage((await admin.get(`/api/files/${v.pdf_file_id}`)).data), 'AS 견적서 PDF 에 회사 로고 포함');
   const dir = path.join(app.dir, 'files', 'quotes', detail.customer_name, 'AS기술지원', detail.receipt_no, r.data.quote.quote_no, 'V1.0');
   assert.equal(fs.readdirSync(dir).length, 3);
   const won = await manager.post(`/api/quotes/${r.data.quote.id}/status`, { status: 'won' });
@@ -269,4 +275,28 @@ test('보안: 다른 형식의 상태 변경 요청 거부, 환경설정 변경�
   const s = (await staff.get('/api/settings')).data;
   assert.equal(s.smtp.pass, undefined);
   assert.equal(typeof s.smtp.hasPassword, 'boolean');
+});
+
+test('회사 로고: 기본은 셀텍 공식 로고, 업로드 시 교체, 되돌리기 가능', async () => {
+  const official = fs.readFileSync(new URL('../server/assets/seltec-logo.png', import.meta.url));
+  const anon = client(app.base);
+  const def = await anon.get('/api/settings/logo'); // 로그인 화면에서도 쓰므로 공개
+  assert.equal(def.status, 200);
+  assert.equal(def.headers.get('content-type'), 'image/png');
+  assert.equal(def.headers.get('x-logo-source'), 'default');
+  assert.ok(def.data.equals(official), '기본 로고 = 셀텍 공식 로고 파일');
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const fd = new FormData();
+  fd.append('file', new Blob([png], { type: 'image/png' }), 'other-logo.png');
+  assert.equal((await staff.post('/api/settings/logo', fd)).status, 403, '로고 변경은 관리자만');
+  assert.equal((await admin.post('/api/settings/logo', fd)).status, 200);
+  const up = await anon.get('/api/settings/logo');
+  assert.equal(up.headers.get('x-logo-source'), 'uploaded');
+  assert.ok(up.data.equals(png));
+
+  assert.equal((await admin.del('/api/settings/logo')).status, 200);
+  const back = await anon.get('/api/settings/logo');
+  assert.equal(back.headers.get('x-logo-source'), 'default');
+  assert.ok(back.data.equals(official));
 });

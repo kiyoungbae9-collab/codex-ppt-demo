@@ -8,9 +8,9 @@ export const esc = (v) =>
 
 const nl2br = (v) => esc(v).replace(/\n/g, '<br>');
 
-export const DEFAULT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64"><path d="M8 44 C40 18 112 8 150 22 C112 12 52 22 20 44 Z" fill="#2f9a40"/><ellipse cx="72" cy="38" rx="64" ry="15" fill="none" stroke="#2f9a40" stroke-width="3.4" transform="rotate(-7 72 38)"/><text x="84" y="47" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-style="italic" font-size="34" letter-spacing="-1" fill="#1d6a2b">SELTEC</text></svg>`;
-
-export const DEFAULT_LOGO_DATA_URI = `data:image/svg+xml;base64,${typeof btoa === 'function' ? btoa(DEFAULT_LOGO_SVG) : Buffer.from(DEFAULT_LOGO_SVG).toString('base64')}`;
+// 회사 로고 <img>. logoSrc 는 서버(PDF)에서는 data URI, 화면 미리보기에서는 /api/settings/logo.
+// 업로드 로고가 없으면 서버가 셀텍 공식 로고를 넘겨주므로 발행 문서에는 항상 로고가 들어간다.
+const logoImg = (o, cls = '') => (o.logoSrc ? `<img class="${cls}" src="${esc(o.logoSrc)}" alt="SELTEC">` : '');
 
 /** 웹 폰트(Pretendard) @font-face. base 는 '/fonts/' 같은 URL 접두사, 또는 weight→dataURI 맵 */
 export function fontFaceCss(src) {
@@ -88,7 +88,10 @@ h1.title { text-align: center; font-size: 25pt; font-weight: 800; letter-spacing
 .greet { font-size: 9.5pt; padding: 2mm 0 0 1mm; }
 .slogan { text-align: center; font-size: 7.6pt; color: #222; margin-bottom: 0.8mm; }
 .brand { display: flex; align-items: center; gap: 2.5mm; margin-bottom: 1.2mm; }
-.brand img { height: 11mm; max-width: 40mm; object-fit: contain; }
+.brand img { height: 10mm; max-width: 50mm; object-fit: contain; }
+.doc-logo { position: absolute; top: 0; left: 0; height: 9mm; max-width: 42mm; object-fit: contain; }
+.doc-issuer { display: flex; align-items: center; justify-content: flex-end; gap: 3mm; margin-top: 6mm; padding-top: 2.5mm; border-top: 0.6px solid #555; font-size: 8.6pt; color: #333; }
+.doc-issuer img { height: 7mm; max-width: 34mm; object-fit: contain; }
 .brand .cname { font-size: 17pt; font-weight: 700; letter-spacing: 1px; }
 .cinfo { font-size: 8.3pt; line-height: 1.45; }
 .owner { border-top: 1px solid #111; margin: 1.6mm -3mm 0; padding: 1.2mm 3mm 0; font-size: 8.5pt; }
@@ -203,7 +206,7 @@ ${isService ? '<div class="subtitle">AS · 기술지원</div>' : ''}
   </div>
   <div class="right">
     ${company.slogan ? `<div class="slogan">${esc(company.slogan)}</div>` : ''}
-    <div class="brand"><img src="${esc(o.logoSrc || DEFAULT_LOGO_DATA_URI)}" alt=""><div class="cname">${esc(company.name || '(주)셀텍')}</div></div>
+    <div class="brand">${logoImg(o, 'logo')}<div class="cname">${esc(company.name || '(주)셀텍')}</div></div>
     <div class="cinfo">
       ${company.address ? `${esc(company.address)}<br>` : ''}
       ${[company.tel ? `TEL:${esc(company.tel)}` : '', company.fax ? `FAX:${esc(company.fax)}` : ''].filter(Boolean).join('&nbsp;&nbsp;')}<br>
@@ -245,6 +248,7 @@ export function renderTechDetailHtml(o) {
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>기술지원 내역서 ${esc(docNo)}</title><style>${baseCss(o.fontCss || '')}</style></head>
 <body><div class="sheet">
 ${o.watermark ? `<div class="watermark">${esc(o.watermark)}</div>` : ''}
+${logoImg(o, 'doc-logo')}
 <h1 class="title" style="letter-spacing:8pt;padding-left:8pt">기술지원 내역서</h1><div class="title-line"></div>
 <div class="docno">관련 견적서 : ${esc(docNo)}</div>
 <table class="td-table">
@@ -272,7 +276,7 @@ ${history.length ? history.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.re
 <table class="td-table" style="margin-top:0">${calc.categories.map((c) => `<tr><th>${esc(c.label)}</th><td style="text-align:right">₩ ${formatWon(c.subtotal)}</td></tr>`).join('')}
 ${calc.covered ? `<tr><th>보증/무상 차감</th><td style="text-align:right">-₩ ${formatWon(calc.covered)}</td></tr>` : ''}
 <tr><th>합계</th><td style="text-align:right;font-weight:700">₩ ${formatWon(calc.supply)}</td></tr></table></div>
-<div style="margin-top:6mm;font-size:8.6pt;color:#333">${esc(company.name || '(주)셀텍')} · ${esc(company.tel ? `TEL ${company.tel}` : '')} ${esc(company.email || '')}</div>
+<div class="doc-issuer">${logoImg(o)}<div><b>${esc(company.name || '(주)셀텍')}</b>${company.tel ? ` · TEL ${esc(company.tel)}` : ''}${company.email ? ` · ${esc(company.email)}` : ''}</div></div>
 </div></body></html>`;
 }
 
