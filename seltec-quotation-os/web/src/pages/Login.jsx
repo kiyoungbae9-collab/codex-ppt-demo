@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api.js';
+import { api, setFileToken } from '../api.js';
 
 export default function Login({ onLogin }) {
   const [f, setF] = useState({ username: '', password: '' });
@@ -11,6 +11,7 @@ export default function Login({ onLogin }) {
     setErr('');
     try {
       const r = await api.post('/api/auth/login', f);
+      setFileToken(r.fileToken);
       onLogin(r.user);
     } catch (e2) {
       setErr(e2.message);

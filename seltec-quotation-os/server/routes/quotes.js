@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { all, one } from '../db.js';
 import { HttpError, requireRole } from '../auth.js';
+import { randomToken } from '../security.js';
 import {
   addComment, changeStatus, createQuote, createVersion, getQuote, issueVersion, listQuotes, normalizeData, previewQuoteNo,
   renderPdfs, requestReview, saveDraft, validateForIssue,
@@ -25,7 +26,7 @@ r.get('/quotes/defaults', (req, res) => {
 
 r.post('/quotes', (req, res) => res.json(createQuote(req.body.businessType, req.body.data, req.user.id)));
 r.get('/quotes/:id', (req, res) => res.json(getQuote(id(req.params.id))));
-r.put('/quotes/:id/versions/:vid', (req, res) => res.json(saveDraft(id(req.params.id), id(req.params.vid), req.body.data, req.user.id, req.body.changeNote)));
+r.put('/quotes/:id/versions/:vid', (req, res) => res.json(saveDraft(id(req.params.id), id(req.params.vid), req.body.data, req.user.id, req.body.changeNote, req.body.baseUpdatedAt)));
 r.post('/quotes/:id/versions', (req, res) => res.json(createVersion(id(req.params.id), req.body.revisionType, req.body.changeNote, req.user.id)));
 r.post('/quotes/:id/versions/:vid/review', (req, res) => res.json(requestReview(id(req.params.id), id(req.params.vid), req.user.id, req.body?.note)));
 r.post('/quotes/:id/versions/:vid/issue', requireRole('manager'), async (req, res) => {
@@ -45,7 +46,27 @@ r.post('/quotes/validate', (req, res) => {
   res.json(validateForIssue(normalizeData(req.body.data, type)));
 });
 
-/** 미발행 PDF 미리보기 (저장하지 않음, '미리보기' 워터마크) */
+// 핸드폰에서는 미리보기 PDF 를 바로 띄우지 못하는 경우가 있어(팝업 차단) 잠시 서버 메모리에 두고 주소로 연다. 10분 뒤 사라짐.
+const previews = new Map();
+function keepPreview(buf, userId) {
+  const now = Date.now();
+  for (const [k, v] of previews) if (v.exp < now) previews.delete(k);
+  while (previews.size >= 50) previews.delete(previews.keys().next().value);
+  const key = randomToken(16);
+  previews.set(key, { buf, userId, exp: now + 10 * 60 * 1000 });
+  return key;
+}
+
+r.get('/quotes/preview-pdf/:key', (req, res) => {
+  const p = previews.get(String(req.params.key));
+  if (!p || p.exp < Date.now() || p.userId !== req.user.id) throw new HttpError(404, '미리보기가 만료되었습니다. 견적 화면에서 [미리보기]를 다시 누르세요.');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent('견적서_미리보기.pdf')}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(p.buf);
+});
+
+/** 미발행 PDF 미리보기 (저장하지 않음, '미리보기' 워터마크). ?link=1 이면 PDF 대신 잠시 열 수 있는 주소를 돌려준다 */
 r.post('/quotes/preview-pdf', async (req, res) => {
   const type = req.body.businessType === 'SERVICE' ? 'SERVICE' : 'PRODUCT';
   const data = normalizeData(req.body.data, type);
@@ -53,6 +74,7 @@ r.post('/quotes/preview-pdf', async (req, res) => {
     data, quoteNo: req.body.quoteNo, versionLabel: req.body.versionLabel, company: getSetting('company'), watermark: '미리보기 · 미발행',
   });
   const pdf = req.query.doc === 'detail' && detailPdf ? detailPdf : quotePdf;
+  if (req.query.link) return res.json({ url: `/api/quotes/preview-pdf/${keepPreview(pdf, req.user.id)}` });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent('견적서_미리보기.pdf')}`);
   res.end(pdf);

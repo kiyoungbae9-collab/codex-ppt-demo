@@ -54,4 +54,8 @@ export const qs = (o) => {
   return s ? `?${s}` : '';
 };
 
-export const fileUrl = (id, download) => `/api/files/${id}${download ? '?download=1' : ''}`;
+// PDF·첨부파일 주소에 붙이는 서명 토큰 (iPhone 홈 화면 앱은 새 창에 로그인 쿠키를 넘기지 않음)
+let fileToken = '';
+export const setFileToken = (t) => (fileToken = t || '');
+export const withFileToken = (url) => (fileToken ? `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(fileToken)}` : url);
+export const fileUrl = (id, download) => withFileToken(`/api/files/${id}${download ? '?download=1' : ''}`);

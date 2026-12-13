@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, fileUrl } from '../api.js';
+import { api, ApiError, fileUrl, withFileToken } from '../api.js';
 import { navigate } from '../router.js';
 import { useApp } from '../App.jsx';
-import { Confirm, ErrorBox, fmtDateTime, Icon, Modal, openBlob, Seg, Spinner, StatusBadge, useToast, won } from '../components/ui.jsx';
+import { Confirm, ErrorBox, fmtDateTime, Icon, Modal, Seg, Spinner, StatusBadge, useToast, won } from '../components/ui.jsx';
 import ProductForm from '../components/ProductForm.jsx';
 import ServiceForm, { historyFromTickets } from '../components/ServiceForm.jsx';
 import RightPanel from '../components/RightPanel.jsx';
@@ -90,6 +90,8 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
   const [emailFor, setEmailFor] = useState(null);
   const [newVer, setNewVer] = useState(null);
   const [pendingVersion, setPendingVersion] = useState(null);
+  const [conflict, setConflict] = useState(null); // 다른 사람이 먼저 저장한 경우 { message }
+  const [previewLink, setPreviewLink] = useState(''); // 핸드폰: 미리보기 PDF 를 직접 눌러 여는 주소
 
   const type = bundle?.quote?.business_type || typeProp || 'PRODUCT';
   const version = bundle?.versions.find((v) => v.id === versionId) || null;
@@ -212,7 +214,7 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
     return { b, v };
   };
 
-  const save = async ({ quiet, nav = true } = {}) => {
+  const save = async ({ quiet, nav = true, force = false } = {}) => {
     setBusy('save');
     try {
       if (!bundle) {
@@ -223,13 +225,15 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
         if (nav) navigate(`/quotes/${b.quote.id}`, { replace: true });
         return { b, v: b.versions[0], created: true };
       }
-      const b = await api.put(`/api/quotes/${bundle.quote.id}/versions/${versionId}`, { data });
+      const b = await api.put(`/api/quotes/${bundle.quote.id}/versions/${versionId}`, { data, baseUpdatedAt: force ? undefined : version?.updated_at });
       const r = applyBundle(b, versionId);
-      if (!quiet) toast('임시저장했습니다.', 'ok');
+      setConflict(null);
+      if (!quiet) toast(force ? '내 내용으로 저장했습니다.' : '임시저장했습니다.', 'ok');
       reloadCustomer();
       return r;
     } catch (e) {
-      toast(e.message, 'err');
+      if (e.code === 'VERSION_CONFLICT') setConflict({ message: e.message });
+      else toast(e.message, 'err');
       throw e;
     } finally {
       setBusy('');
@@ -250,8 +254,11 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
   const previewPdf = async (doc = 'quote') => {
     setBusy('preview');
     try {
-      const blob = await api.blob(`/api/quotes/preview-pdf${doc === 'detail' ? '?doc=detail' : ''}`, { businessType: type, data, quoteNo: bundle?.quote?.quote_no || previewNo, versionLabel: version?.label || 'V1.0' });
-      openBlob(blob);
+      const r = await api.post(`/api/quotes/preview-pdf?link=1${doc === 'detail' ? '&doc=detail' : ''}`, { businessType: type, data, quoteNo: bundle?.quote?.quote_no || previewNo, versionLabel: version?.label || 'V1.0' });
+      const url = withFileToken(r.url);
+      // 핸드폰은 기다린 뒤 여는 새 창을 막으므로 [PDF 열기]를 직접 누르게 한다. PC 는 바로 열고, 막히면 같은 안내.
+      const phone = window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+      if (phone || !window.open(url, '_blank')) setPreviewLink(url);
     } catch (e) {
       toast(e.message, 'err');
     } finally {
@@ -274,15 +281,20 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
     let saved = null;
     try {
       saved = dirty || !bundle ? await save({ quiet: true, nav: false }) : { b: bundle, v: version };
-      const b = await api.post(`/api/quotes/${saved.b.quote.id}/versions/${saved.v.id}/issue`, { confirmWarnings: true });
+      const b = await api.post(`/api/quotes/${saved.b.quote.id}/versions/${saved.v.id}/issue`, { confirmWarnings: true, baseUpdatedAt: saved.v.updated_at });
       if (saved.created) return navigate(`/quotes/${b.quote.id}?done=${saved.v.id}`, { replace: true });
       const { v } = applyBundle(b, saved.v.id);
       setReview(null);
       setIssuedDone(v);
       toast(`${b.quote.quote_no} ${v.label} 공식 발행 완료`, 'ok');
     } catch (e) {
-      if (e instanceof ApiError && e.details) setReview(e.details);
-      toast(e.message, 'err');
+      if (e.code === 'VERSION_CONFLICT') {
+        setReview(null);
+        setConflict({ message: e.message });
+      } else {
+        if (e instanceof ApiError && e.details?.errors) setReview(e.details);
+        toast(e.message, 'err');
+      }
       if (saved?.created) navigate(`/quotes/${saved.b.quote.id}`, { replace: true });
     } finally {
       setBusy('');
@@ -299,9 +311,21 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
       applyBundle(b, saved.v.id);
       setReview(null);
     } catch (e) {
-      toast(e.message, 'err');
+      if (e.code === 'VERSION_CONFLICT') setReview(null);
+      else toast(e.message, 'err');
     } finally {
       setBusy('');
+    }
+  };
+
+  const reloadLatest = async () => {
+    try {
+      const b = await api.get(`/api/quotes/${bundle.quote.id}`);
+      applyBundle(b, versionId);
+      setConflict(null);
+      toast('최신 내용을 불러왔습니다.', 'ok');
+    } catch (e) {
+      toast(e.message, 'err');
     }
   };
 
@@ -528,6 +552,31 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
             <input className="inp" value={newVer.note} onChange={(e) => setNewVer({ ...newVer, note: e.target.value })} placeholder="예: 고객 요청으로 수량 변경, 가격 조정" />
           </div>
         </Confirm>
+      )}
+
+      {previewLink && (
+        <Modal title="미리보기 PDF" onClose={() => setPreviewLink('')} footer={
+          <>
+            <button className="btn" onClick={() => setPreviewLink('')}>닫기</button>
+            <a className="btn primary" href={previewLink} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => setPreviewLink(''), 300)} data-testid="preview-open"><Icon name="pdf" size={15} />PDF 열기</a>
+          </>
+        }>
+          <p style={{ marginTop: 0 }}>미리보기 PDF가 준비됐습니다. [PDF 열기]를 누르세요.</p>
+          <p className="muted small">미리보기는 저장되지 않으며 10분 뒤 사라집니다. 공식 문서는 [승인 및 발행] 후의 PDF입니다.</p>
+        </Modal>
+      )}
+
+      {conflict && (
+        <Modal title="다른 사람이 먼저 저장했습니다" onClose={() => setConflict(null)} footer={
+          <>
+            <button className="btn" onClick={() => setConflict(null)}>닫기</button>
+            <button className="btn" onClick={() => save({ force: true }).catch(() => {})} disabled={Boolean(busy)} data-testid="btn-conflict-overwrite">내 내용으로 덮어쓰기</button>
+            <button className="btn primary" onClick={reloadLatest} data-testid="btn-conflict-reload">최신 내용 불러오기</button>
+          </>
+        }>
+          <p style={{ marginTop: 0 }}>{conflict.message}</p>
+          <p className="muted small">[최신 내용 불러오기]를 누르면 지금 화면에서 고친 내용은 사라집니다. 고친 내용이 중요하면 [내 내용으로 덮어쓰기]를 누르세요. 저장 기록은 견적 이력에 남습니다.</p>
+        </Modal>
       )}
 
       {pendingVersion && (

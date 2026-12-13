@@ -48,6 +48,30 @@ export function decryptSecret(stored) {
   return Buffer.concat([d.update(Buffer.from(dataHex, 'hex')), d.final()]).toString('utf8');
 }
 
+/**
+ * PDF·첨부파일 링크용 서명 토큰. iPhone 홈 화면 앱은 PDF 를 별도 창으로 열 때 로그인 쿠키가 전달되지 않으므로
+ * 파일 주소에 이 토큰(사용자 id + 만료시각 + HMAC)을 붙여 본인 확인을 한다. 파일 내려받기·미리보기에만 쓰인다.
+ */
+function linkKey() {
+  return crypto.createHash('sha256').update('seltec-file-link:').update(secretKey()).digest();
+}
+
+export function signFileToken(userId, hours) {
+  const body = `${Number(userId)}.${Math.floor(Date.now() / 1000) + Math.round(hours * 3600)}`;
+  return `${body}.${crypto.createHmac('sha256', linkKey()).update(body).digest('base64url')}`;
+}
+
+/** 올바르고 만료되지 않은 토큰이면 사용자 id, 아니면 null */
+export function verifyFileToken(token) {
+  const m = /^(\d+)\.(\d+)\.([A-Za-z0-9_-]+)$/.exec(String(token || ''));
+  if (!m) return null;
+  const expected = crypto.createHmac('sha256', linkKey()).update(`${m[1]}.${m[2]}`).digest();
+  const given = Buffer.from(m[3], 'base64url');
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  if (Number(m[2]) * 1000 < Date.now()) return null;
+  return Number(m[1]);
+}
+
 export function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }

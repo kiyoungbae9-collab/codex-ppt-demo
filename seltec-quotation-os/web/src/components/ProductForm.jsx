@@ -226,31 +226,31 @@ function ItemsTable({ ctx }) {
               return (
                 <Fragment key={g.id}>
                   <tr className={`group ${sel.includes(g.id) ? 'sel' : ''}`}>
-                    <td className="c"><input type="checkbox" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} /></td>
-                    <td className="c">{gi + 1}</td>
-                    <td className="name">
+                    <td className="c f-sel"><input type="checkbox" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} aria-label="선택" /></td>
+                    <td className="c f-no">{gi + 1}</td>
+                    <td className="name f-name">
                       <div className="row" style={{ gap: 2 }}>
                         <button className="caret" onClick={() => setCollapsed((c) => ({ ...c, [g.id]: !c[g.id] }))}><Icon name={collapsed[g.id] ? 'chevronRight' : 'chevronDown'} size={14} stroke={3} /></button>
                         {cell(g, 'name', { ph: '제품명' })}
                       </div>
                     </td>
-                    <td className="c">{cell(g, 'spec', { c: true })}</td>
-                    <td className="c">{cell(g, 'qty', { num: true, c: true })}</td>
-                    <td className="r"><div className="price-cell"><PriceTag source={g.priceSource} />{cell(g, 'unitPrice', { money: true })}</div></td>
-                    <td className="r"><b>{won(gAmount)}</b></td>
-                    <td>{cell(g, 'note')}</td>
+                    <td className="c f-spec" data-label="규격">{cell(g, 'spec', { c: true })}</td>
+                    <td className="c f-qty" data-label="수량">{cell(g, 'qty', { num: true, c: true })}</td>
+                    <td className="r f-price" data-label="단가"><div className="price-cell"><PriceTag source={g.priceSource} />{cell(g, 'unitPrice', { money: true })}</div></td>
+                    <td className="r f-amt" data-label="공급가액"><b>{won(gAmount)}</b></td>
+                    <td className="f-note" data-label="비고">{cell(g, 'note')}</td>
                   </tr>
                   {!collapsed[g.id] &&
                     g.children.map((c) => (
                       <tr key={c.id} className={`child ${sel.includes(c.id) ? 'sel' : ''}`}>
-                        <td className="c"><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} /></td>
-                        <td className="c muted small">{PRODUCT_LINE_KINDS[c.kind] ? <span title={PRODUCT_LINE_KINDS[c.kind]}>{PRODUCT_LINE_KINDS[c.kind].slice(0, 2)}</span> : ''}</td>
-                        <td className="name">{cell(c, 'name')}</td>
-                        <td className="c">{cell(c, 'spec', { c: true })}</td>
-                        <td className="c">{cell(c, 'qty', { num: true, c: true })}</td>
-                        <td className="r"><div className="price-cell"><PriceTag source={c.priceSource} />{cell(c, 'unitPrice', { money: true })}</div></td>
-                        <td className="r" style={c.kind === 'discount' ? { color: '#c2410c' } : undefined}>{won(lineAmount(c))}</td>
-                        <td>{cell(c, 'note')}</td>
+                        <td className="c f-sel"><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label="선택" /></td>
+                        <td className="c muted small f-no">{PRODUCT_LINE_KINDS[c.kind] ? <span title={PRODUCT_LINE_KINDS[c.kind]}>{PRODUCT_LINE_KINDS[c.kind].slice(0, 2)}</span> : ''}</td>
+                        <td className="name f-name">{cell(c, 'name')}</td>
+                        <td className="c f-spec" data-label="규격">{cell(c, 'spec', { c: true })}</td>
+                        <td className="c f-qty" data-label="수량">{cell(c, 'qty', { num: true, c: true })}</td>
+                        <td className="r f-price" data-label="단가"><div className="price-cell"><PriceTag source={c.priceSource} />{cell(c, 'unitPrice', { money: true })}</div></td>
+                        <td className="r f-amt" data-label="공급가액" style={c.kind === 'discount' ? { color: '#c2410c' } : undefined}>{won(lineAmount(c))}</td>
+                        <td className="f-note" data-label="비고">{cell(c, 'note')}</td>
                       </tr>
                     ))}
                   {groups.length >= 2 && g.children.length > 0 && (
@@ -265,7 +265,7 @@ function ItemsTable({ ctx }) {
               <tr><td colSpan={8} className="c muted" style={{ padding: 22 }}>[제품 추가]로 표준가격이 등록된 제품을 불러오세요.</td></tr>
             )}
             {Number(data.extraDiscount) > 0 && (
-              <tr className="child"><td /><td /><td className="name">{data.extraDiscountLabel || '특별 할인'}</td><td /><td /><td /><td className="r" style={{ color: '#c2410c' }}>-{won(data.extraDiscount)}</td><td /></tr>
+              <tr className="child flat"><td /><td /><td className="name">{data.extraDiscountLabel || '특별 할인'}</td><td /><td /><td /><td className="r" style={{ color: '#c2410c' }}>-{won(data.extraDiscount)}</td><td /></tr>
             )}
             <tr className="total">
               <td colSpan={6} className="c">합계 (VAT 별도)</td>
@@ -275,7 +275,7 @@ function ItemsTable({ ctx }) {
           </tbody>
         </table>
       </div>
-      <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+      <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <span className="muted">특별 할인</span>
         <input className="inp" style={{ width: 150 }} value={data.extraDiscountLabel || ''} placeholder="특별 할인" readOnly={readOnly} onChange={(e) => update((d) => ({ ...d, extraDiscountLabel: e.target.value }))} />
         <div style={{ width: 150 }}><MoneyInput value={data.extraDiscount || ''} readOnly={readOnly} placeholder="0" onChange={(v) => update((d) => ({ ...d, extraDiscount: v }))} /></div>

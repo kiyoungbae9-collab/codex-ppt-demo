@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, setUnauthorizedHandler } from './api.js';
+import { api, setFileToken, setUnauthorizedHandler } from './api.js';
 import { match, navigate, useRoute } from './router.js';
 import { Icon, Modal, ToastProvider, useToast } from './components/ui.jsx';
 import Login from './pages/Login.jsx';
@@ -85,6 +85,23 @@ function resolve(path, query) {
   }
   return { render: () => <Dashboard />, pattern: '/dashboard' };
 }
+
+// 핸드폰 하단 바로가기 (전체 메뉴는 왼쪽 서랍)
+const BOTTOM_NAV = {
+  PRODUCT: [
+    { path: '/dashboard', label: '홈', icon: 'home' },
+    { path: '/product/new', label: '새 견적', icon: 'filePlus' },
+    { path: '/product/quotes', label: '견적 관리', icon: 'files' },
+    { path: '/customers', label: '고객사', icon: 'users' },
+  ],
+  SERVICE: [
+    { path: '/dashboard', label: '홈', icon: 'home' },
+    { path: '/service/new', label: 'AS 견적', icon: 'filePlus' },
+    { path: '/service/quotes', label: '견적 관리', icon: 'files' },
+    { path: '/service/tickets', label: 'AS 접수', icon: 'clipboard' },
+  ],
+};
+const EDITOR_ROUTES = ['/product/new', '/service/new', '/quotes/:id'];
 
 function pageTitle(path, mode) {
   const all = [...NAV.PRODUCT, ...NAV.SERVICE];
@@ -216,6 +233,7 @@ function Shell({ user, setUser }) {
   const [pending, setPending] = useState(0);
   const [settings, setSettings] = useState(null);
   const [help, setHelp] = useState(false);
+  const [drawer, setDrawer] = useState(false);
 
   const refreshSettings = useCallback(() => api.get('/api/settings').then(setSettings).catch(() => {}), []);
   useEffect(() => {
@@ -223,6 +241,7 @@ function Shell({ user, setUser }) {
   }, [refreshSettings]);
   useEffect(() => {
     api.get('/api/prices/pending').then((x) => setPending(x.length)).catch(() => {});
+    setDrawer(false);
   }, [route.path]);
 
   // 경로에서 업무 영역 추론 (견적 상세는 화면이 직접 알려줌)
@@ -242,36 +261,43 @@ function Shell({ user, setUser }) {
 
   const logout = async () => {
     await api.post('/api/auth/logout').catch(() => {});
+    setFileToken('');
     setUser(null);
   };
 
-  const { render } = resolve(route.path, route.query);
+  const { render, pattern } = resolve(route.path, route.query);
   const nav = NAV[mode];
+  const modeSwitch = (cls = '') => (
+    <div className={`mode-switch ${cls}`} role="tablist" aria-label="업무 영역">
+      <button className={mode === 'PRODUCT' ? 'on' : ''} onClick={() => switchMode('PRODUCT')} role="tab" aria-selected={mode === 'PRODUCT'}>
+        <Icon name="box" size={15} /> 제품 도입 관리
+      </button>
+      <button className={mode === 'SERVICE' ? 'on' : ''} onClick={() => switchMode('SERVICE')} role="tab" aria-selected={mode === 'SERVICE'}>
+        <Icon name="wrench" size={15} /> AS 기술지원 관리
+      </button>
+    </div>
+  );
   return (
     <AppCtx.Provider value={{ user, mode, setMode: setModeState, settings, refreshSettings }}>
-      <div className="app">
+      <div className={`app ${EDITOR_ROUTES.includes(pattern) ? 'is-editor' : ''}`}>
         <header className="topbar">
+          <button className="icon-btn nav-toggle" aria-label="메뉴 열기" onClick={() => setDrawer(true)} data-testid="nav-toggle">
+            <Icon name="menu" size={24} />
+          </button>
           <div className="brandmark" onClick={() => navigate('/dashboard')}>
             <img src="/api/settings/logo" alt="SELTEC" />
             <span className="os">Quotation OS</span>
             <span className="sep" />
             <span className="page">{pageTitle(route.path, mode)}</span>
           </div>
-          <div className="mode-switch" role="tablist" aria-label="업무 영역">
-            <button className={mode === 'PRODUCT' ? 'on' : ''} onClick={() => switchMode('PRODUCT')} role="tab" aria-selected={mode === 'PRODUCT'}>
-              <Icon name="box" size={15} /> 제품 도입 관리
-            </button>
-            <button className={mode === 'SERVICE' ? 'on' : ''} onClick={() => switchMode('SERVICE')} role="tab" aria-selected={mode === 'SERVICE'}>
-              <Icon name="wrench" size={15} /> AS 기술지원 관리
-            </button>
-          </div>
+          {modeSwitch('top-mode')}
           <SearchBox />
           <div className="top-icons">
             <button className="icon-btn" title={pending ? `승인 대기 표준가격 ${pending}건` : '알림'} onClick={() => navigate(mode === 'SERVICE' ? '/service/prices' : '/product/prices')}>
               <Icon name="bell" size={21} />
               {pending > 0 && <span className="dot" />}
             </button>
-            <button className="icon-btn" title="도움말" onClick={() => setHelp(true)}>
+            <button className="icon-btn help-btn" title="도움말" onClick={() => setHelp(true)}>
               <Icon name="help" size={21} />
             </button>
             <div className="user-menu" onClick={() => setMenu((x) => !x)}>
@@ -288,7 +314,16 @@ function Shell({ user, setUser }) {
             </div>
           </div>
         </header>
-        <nav className="sidebar">
+        {drawer && <div className="drawer-bg" onClick={() => setDrawer(false)} />}
+        <nav className={`sidebar ${drawer ? 'open' : ''}`} aria-label="전체 메뉴">
+          <div className="drawer-top">
+            <div className="row">
+              <span className="drawer-user"><span className="avatar">{user.name.slice(0, 1)}</span>{user.name} <span className="muted-l">{({ admin: '관리자', manager: '승인권자', staff: '담당자' })[user.role]}</span></span>
+              <button className="icon-btn" aria-label="메뉴 닫기" onClick={() => setDrawer(false)} style={{ marginLeft: 'auto' }}><Icon name="x" size={22} /></button>
+            </div>
+            {modeSwitch('drawer-mode')}
+            <SearchBox />
+          </div>
           <div className="mode-label">{mode === 'SERVICE' ? 'AS 기술지원 관리' : '제품 도입 관리'}</div>
           <div className="nav">
             {nav.map((n) => (
@@ -299,12 +334,29 @@ function Shell({ user, setUser }) {
               </a>
             ))}
           </div>
+          <div className="drawer-links m-only">
+            <button onClick={() => { setDrawer(false); setHelp(true); }}><Icon name="help" size={18} />사용 안내</button>
+            <button onClick={() => { setDrawer(false); setPw(true); }}><Icon name="settings" size={18} />비밀번호 변경</button>
+            <button onClick={logout}><Icon name="logout" size={18} />로그아웃</button>
+          </div>
           <div className="foot">
             <img src="/api/settings/logo" alt="" />
             <div>{settings?.company?.name || '(주)셀텍'}</div>
           </div>
         </nav>
         <main className="main">{render()}</main>
+        <nav className="bottom-nav" aria-label="바로가기">
+          {BOTTOM_NAV[mode].map((n) => (
+            <a key={n.path} href={`#${n.path}`} className={route.path === n.path ? 'on' : ''}>
+              <Icon name={n.icon} size={22} />
+              <span>{n.label}</span>
+            </a>
+          ))}
+          <button onClick={() => setDrawer(true)}>
+            <Icon name="menu" size={22} />
+            <span>전체 메뉴</span>
+          </button>
+        </nav>
       </div>
       {help && <HelpModal onClose={() => setHelp(false)} />}
       {pw && <PasswordModal forced={Boolean(user.mustChangePassword)} onClose={(changed) => { setPw(false); if (changed) setUser({ ...user, mustChangePassword: false }); }} />}
@@ -315,7 +367,7 @@ function Shell({ user, setUser }) {
 export default function App() {
   const [user, setUser] = useState(undefined);
   useEffect(() => {
-    api.get('/api/auth/me').then((r) => setUser(r.user)).catch(() => setUser(null));
+    api.get('/api/auth/me').then((r) => { setFileToken(r.fileToken); setUser(r.user); }).catch(() => setUser(null));
     setUnauthorizedHandler(() => setUser(null));
   }, []);
   if (user === undefined) return null;

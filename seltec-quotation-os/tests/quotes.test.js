@@ -107,6 +107,34 @@ test('발행: 담당자는 발행 불가(검토 요청만), 오류는 422, 확�
   assert.equal(wr.data.code, 'CONFIRM_WARNINGS');
 });
 
+test('동시 편집: 다른 사람이 먼저 저장하면 409 로 알리고, 덮어쓰기는 명시적으로만', async () => {
+  const items = (await admin.get('/api/items?domain=PRODUCT')).data;
+  const c = await staff.post('/api/quotes', { businessType: 'PRODUCT', data: designProductData(items) });
+  const qid = c.data.quote.id;
+  const v0 = c.data.versions[0];
+  // 두 사람이 같은 버전을 불러옴 (base = v0.updated_at)
+  const d1 = { ...v0.data, requirements: '담당자 수정' };
+  const s1 = await staff.put(`/api/quotes/${qid}/versions/${v0.id}`, { data: d1, baseUpdatedAt: v0.updated_at });
+  assert.equal(s1.status, 200);
+  const d2 = { ...v0.data, requirements: '승인권자 수정' };
+  const s2 = await manager.put(`/api/quotes/${qid}/versions/${v0.id}`, { data: d2, baseUpdatedAt: v0.updated_at });
+  assert.equal(s2.status, 409, '먼저 저장된 내용을 덮어쓰면 안 됨');
+  assert.equal(s2.data.code, 'VERSION_CONFLICT');
+  assert.match(s2.data.error, /먼저 저장했습니다/);
+  assert.equal((await admin.get(`/api/quotes/${qid}`)).data.versions[0].data.requirements, '담당자 수정');
+  // 최신 기준으로 다시 저장하면 성공
+  const fresh = s1.data.versions[0];
+  const s3 = await manager.put(`/api/quotes/${qid}/versions/${v0.id}`, { data: d2, baseUpdatedAt: fresh.updated_at });
+  assert.equal(s3.status, 200);
+  // 화면에서 본 내용과 다르면 발행도 막음
+  const iss = await manager.post(`/api/quotes/${qid}/versions/${v0.id}/issue`, { confirmWarnings: true, baseUpdatedAt: fresh.updated_at });
+  assert.equal(iss.status, 409);
+  assert.equal(iss.data.code, 'VERSION_CONFLICT');
+  // 덮어쓰기 선택(base 없음)은 허용
+  const s4 = await staff.put(`/api/quotes/${qid}/versions/${v0.id}`, { data: d1 });
+  assert.equal(s4.status, 200);
+});
+
 let issuedV1;
 
 test('공식 발행: PDF 생성·보관 경로·SHA-256, 발행본 수정 불가', async () => {
@@ -272,6 +300,32 @@ test('미리보기 PDF는 저장하지 않음(워터마크), 문서 업로드·�
   const up2 = await staff.raw('POST', '/api/documents', fd2);
   assert.notEqual(up2.data.file_id, up.data.file_id);
   assert.equal((await staff.get(`/api/files/${up.data.file_id}`)).data.toString(), '%PDF-1.4 test brochure', '기존 파일 보존');
+});
+
+test('핸드폰: PDF 링크는 서명 토큰으로 열림(쿠키 없이), 잘못된 토큰·다른 API 는 거부, 미리보기 링크', async () => {
+  const me = (await staff.get('/api/auth/me')).data;
+  assert.match(me.fileToken, /^\d+\.\d+\.[A-Za-z0-9_-]+$/);
+  const items = (await admin.get('/api/items?domain=PRODUCT')).data;
+  const fd = new FormData();
+  fd.append('docType', 'brochure');
+  fd.append('file', new Blob([Buffer.from('%PDF-1.4 token test')], { type: 'application/pdf' }), 'token.pdf');
+  const up = await staff.raw('POST', '/api/documents', fd);
+  const anon = client(app.base);
+  assert.equal((await anon.get(`/api/files/${up.data.file_id}`)).status, 401, '쿠키·토큰 없으면 거부');
+  const ok = await anon.get(`/api/files/${up.data.file_id}?t=${encodeURIComponent(me.fileToken)}`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.toString(), '%PDF-1.4 token test');
+  const forged = me.fileToken.replace(/^\d+/, '1');
+  assert.equal((await anon.get(`/api/files/${up.data.file_id}?t=${encodeURIComponent(forged)}`)).status, 401, '위조 토큰 거부');
+  assert.equal((await anon.get(`/api/quotes?t=${encodeURIComponent(me.fileToken)}`)).status, 401, '토큰은 파일 주소에만');
+
+  const link = await staff.post('/api/quotes/preview-pdf?link=1', { businessType: 'PRODUCT', data: designProductData(items), quoteNo: 'SEL-Q-P-TEST', versionLabel: 'V1.0' });
+  assert.equal(link.status, 200);
+  assert.match(link.data.url, /^\/api\/quotes\/preview-pdf\/[a-f0-9]+$/);
+  const pv = await anon.get(`${link.data.url}?t=${encodeURIComponent(me.fileToken)}`);
+  assert.equal(pv.status, 200);
+  assert.equal(pv.data.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await manager.get(link.data.url)).status, 404, '다른 사람의 미리보기는 열 수 없음');
 });
 
 test('보안: 다른 형식의 상태 변경 요청 거부, 환경설정 변경은 관리자만', async () => {

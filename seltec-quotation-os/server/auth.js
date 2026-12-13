@@ -1,6 +1,6 @@
 import { SESSION_HOURS } from './config.js';
 import { one, run } from './db.js';
-import { randomToken, verifyPassword } from './security.js';
+import { randomToken, signFileToken, verifyFileToken, verifyPassword } from './security.js';
 
 export const COOKIE = 'sqos_session';
 
@@ -49,8 +49,17 @@ export function sessionMiddleware(req, _res, next) {
     );
     if (row) req.user = publicUser(row);
   }
+  // 파일 내려받기·PDF 미리보기 주소는 서명 토큰(?t=)으로도 열 수 있다 (iPhone 홈 화면 앱용)
+  if (!req.user && req.method === 'GET' && req.query?.t && FILE_LINK_PATH.test(req.path)) {
+    const uid = verifyFileToken(req.query.t);
+    const row = uid && one('SELECT * FROM users WHERE id = ? AND active = 1', uid);
+    if (row) req.user = publicUser(row);
+  }
   next();
 }
+
+const FILE_LINK_PATH = /^\/api\/(files\/\d+|quotes\/preview-pdf\/[a-f0-9]+)$/;
+export const fileTokenFor = (user) => (user ? signFileToken(user.id, SESSION_HOURS) : null);
 
 export function requireAuth(req, _res, next) {
   if (!req.user) return next(new HttpError(401, '로그인이 필요합니다.'));

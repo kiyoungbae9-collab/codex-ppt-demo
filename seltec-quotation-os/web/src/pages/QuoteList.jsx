@@ -6,7 +6,35 @@ import { QUOTE_STATUS } from '@shared/constants.js';
 
 export function QuoteTable({ rows, type, empty = '견적이 없습니다.' }) {
   return (
-    <div className="tbl-wrap">
+    <>
+    {/* 핸드폰: 한 건씩 카드 */}
+    <div className="m-list" data-testid="quote-cards">
+      {rows.map((q) => (
+        <div key={q.id} className="m-card" onClick={() => navigate(`/quotes/${q.id}`)}>
+          <div className="row">
+            <b className="grow" style={{ overflowWrap: 'anywhere' }}>{q.customer_name || '(고객사 미지정)'}</b>
+            <StatusBadge status={q.status} />
+          </div>
+          <div className="small muted" style={{ marginTop: 2 }}>
+            {type === 'SERVICE' ? `${q.title || ''}${q.service_type ? ` · ${q.service_type}` : ''}` : q.project_name || q.title}
+          </div>
+          <div className="row" style={{ marginTop: 6 }}>
+            <span className="small mono">{q.quote_no} · {q.latest_label}{q.latest_status === 'issued' ? '' : ' 작성중'}</span>
+            <b className="mono" style={{ marginLeft: 'auto' }}>{won(q.status === 'won' && q.won_amount != null ? q.won_amount : q.supply_amount)}원</b>
+          </div>
+          <div className="row small muted" style={{ marginTop: 2 }}>
+            <span>{fmtDate(q.created_at)} · {q.owner_name || '-'}</span>
+            {q.issued_pdf_file_id && (
+              <a style={{ marginLeft: 'auto' }} href={fileUrl(q.issued_pdf_file_id)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                <Icon name="pdf" size={16} className="pdf-ico" /> {q.issued_label} PDF
+              </a>
+            )}
+          </div>
+        </div>
+      ))}
+      {!rows.length && <div className="empty">{empty}</div>}
+    </div>
+    <div className="tbl-wrap d-only">
       <table className="tbl" data-testid="quote-table">
         <thead>
           <tr>
@@ -44,6 +72,7 @@ export function QuoteTable({ rows, type, empty = '견적이 없습니다.' }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

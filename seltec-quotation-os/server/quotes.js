@@ -231,16 +231,37 @@ function getVersionRow(quoteId, versionId) {
   return v;
 }
 
-export function saveDraft(quoteId, versionId, rawData, userId, changeNote) {
+/**
+ * 여러 사람이 같은 견적을 동시에 고칠 때, 내가 불러온 뒤 다른 사람이 먼저 저장했으면 덮어쓰지 않고 409 로 알린다.
+ * baseUpdatedAt 은 화면이 불러온(또는 마지막으로 저장한) 버전의 updated_at. 비어 있으면 검사하지 않는다(덮어쓰기 선택).
+ */
+function assertNotChangedSince(quoteId, v, baseUpdatedAt) {
+  if (!baseUpdatedAt || !v.updated_at || baseUpdatedAt === v.updated_at) return;
+  const last = one(
+    `SELECT e.created_at, u.name AS user_name FROM quote_events e LEFT JOIN users u ON u.id = e.user_id
+     WHERE e.quote_id = ? AND e.version_id = ? ORDER BY e.id DESC LIMIT 1`,
+    quoteId, v.id,
+  );
+  const who = last?.user_name ? `${last.user_name}님이` : '다른 사용자가';
+  const when = String(last?.created_at || v.updated_at).slice(11, 16);
+  throw Object.assign(
+    new HttpError(409, `${who} ${when}에 이 견적(${v.label})을 먼저 저장했습니다. 최신 내용을 불러오거나, 내 내용으로 덮어쓸지 선택하세요.`, 'VERSION_CONFLICT'),
+    { details: { updatedAt: v.updated_at, by: last?.user_name || null } },
+  );
+}
+
+export function saveDraft(quoteId, versionId, rawData, userId, changeNote, baseUpdatedAt) {
   return tx(() => {
     const quote = one('SELECT * FROM quotes WHERE id = ?', quoteId);
     if (!quote) throw new HttpError(404, '견적을 찾을 수 없습니다.');
     const v = getVersionRow(quoteId, versionId);
     if (v.status === 'issued') throw new HttpError(409, '공식 발행된 버전은 수정할 수 없습니다. 새 버전을 만들어 수정하세요.', 'ISSUED_VERSION_IMMUTABLE');
+    assertNotChangedSince(quoteId, v, baseUpdatedAt);
     const data = syncMasterData(normalizeData(rawData, quote.business_type), userId);
     const t = totals(data);
     run(
-      `UPDATE quote_versions SET data_json = ?, supply_amount = ?, vat_amount = ?, total_amount = ?, change_note = COALESCE(?, change_note), updated_at = datetime('now','localtime') WHERE id = ?`,
+      // updated_at 은 밀리초까지 기록 — 같은 초에 두 사람이 저장해도 충돌 검사가 가능하도록
+      `UPDATE quote_versions SET data_json = ?, supply_amount = ?, vat_amount = ?, total_amount = ?, change_note = COALESCE(?, change_note), updated_at = strftime('%Y-%m-%d %H:%M:%f','now','localtime') WHERE id = ?`,
       JSON.stringify(data), t.supply, t.vat, t.total, changeNote ?? null, versionId,
     );
     run(
@@ -336,12 +357,14 @@ export function storageDir(quote, data, label) {
   return ['quotes', h.customerName || '_고객사미지정', quote.business_type === 'SERVICE' ? 'AS기술지원' : '제품도입', group, quote.quote_no, label].join('/');
 }
 
-export async function issueVersion(quoteId, versionId, { data: rawData, confirmWarnings }, user) {
+export async function issueVersion(quoteId, versionId, { data: rawData, confirmWarnings, baseUpdatedAt }, user) {
   const quote = one('SELECT * FROM quotes WHERE id = ?', quoteId);
   if (!quote) throw new HttpError(404, '견적을 찾을 수 없습니다.');
-  if (rawData) saveDraft(quoteId, versionId, rawData, user.id);
+  if (rawData) saveDraft(quoteId, versionId, rawData, user.id, undefined, baseUpdatedAt);
   const v = getVersionRow(quoteId, versionId);
   if (v.status === 'issued') throw new HttpError(409, '이미 공식 발행된 버전입니다.', 'ISSUED_VERSION_IMMUTABLE');
+  // 화면에서 본 내용과 다른(그 사이 다른 사람이 고친) 내용을 발행하지 않는다
+  if (!rawData) assertNotChangedSince(quoteId, v, baseUpdatedAt);
   const data = JSON.parse(v.data_json);
   const { errors, warnings } = validateForIssue(data);
   if (errors.length) throw Object.assign(new HttpError(422, errors.join(' ')), { details: { errors, warnings } });

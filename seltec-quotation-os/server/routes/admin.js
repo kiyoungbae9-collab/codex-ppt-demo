@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { all, one, run } from '../db.js';
-import { clearSessionCookie, HttpError, login, logout, publicUser, requireAuth, requireRole, setSessionCookie } from '../auth.js';
+import { clearSessionCookie, fileTokenFor, HttpError, login, logout, publicUser, requireAuth, requireRole, setSessionCookie } from '../auth.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { getSetting, hasSecret, setSetting } from '../settings.js';
 import { decodeUploadName, storeFile } from '../storage.js';
@@ -15,7 +15,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 r.post('/auth/login', (req, res) => {
   const { token, user } = login(req.body?.username, req.body?.password);
   setSessionCookie(res, token);
-  res.json({ user });
+  res.json({ user, fileToken: fileTokenFor(user) });
 });
 
 r.post('/auth/logout', (req, res) => {
@@ -24,7 +24,7 @@ r.post('/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-r.get('/auth/me', (req, res) => res.json({ user: req.user || null }));
+r.get('/auth/me', (req, res) => res.json({ user: req.user || null, fileToken: fileTokenFor(req.user) }));
 
 r.post('/auth/password', requireAuth, (req, res) => {
   const { current, next } = req.body || {};

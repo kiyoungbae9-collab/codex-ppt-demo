@@ -353,6 +353,162 @@ table.items tr.cat td { background: #f7f9f8; font-weight: 700; color: #26453a; }
   .brandmark { min-width: 0; }
   .brandmark .page, .brandmark .sep { display: none; }
 }
+/* ── 핸드폰 (iPhone·갤럭시) ─────────────────
+   왼쪽 메뉴는 서랍으로 숨기고, 아래쪽에 바로가기 막대. 견적 편집 화면은 아래쪽에 저장·발행 버튼 막대.
+   입력칸 글자는 16px — iPhone 이 입력할 때 화면을 확대하지 않도록. */
+.nav-toggle, .bottom-nav, .drawer-top, .drawer-bg, .m-list, .m-only { display: none; }
+@media (max-width: 760px) {
+  html, body, #root { height: auto; min-height: 100%; }
+  body { font-size: 14px; }
+  .app { display: block; height: auto; min-height: 100vh; padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .app.is-editor { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+
+  .topbar { position: sticky; top: 0; z-index: 40; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 6px; gap: 6px; }
+  .nav-toggle { display: flex; padding: 8px; }
+  .brandmark { min-width: 0; gap: 8px; }
+  .brandmark img { height: 24px; }
+  .brandmark .os { font-size: 16px; }
+  .brandmark .page, .brandmark .sep { display: none; }
+  .topbar > .top-mode, .topbar > .top-search { display: none; }
+  .top-icons { margin-left: auto; gap: 8px; }
+  .user-menu > span, .user-menu > svg { display: none; }
+  .icon-btn { padding: 6px; }
+
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: min(310px, 86vw); z-index: 90; transform: translateX(-104%); transition: transform 0.2s ease; padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); }
+  .sidebar.open { transform: none; box-shadow: 8px 0 30px rgba(0, 0, 0, 0.3); }
+  .drawer-bg { display: block; position: fixed; inset: 0; background: rgba(8, 18, 14, 0.45); z-index: 85; }
+  .drawer-top { display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 12px; margin-bottom: 8px; border-bottom: 1px solid var(--shell-line); }
+  .drawer-user { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  .drawer-user .muted-l { color: #9fc3b2; font-weight: 500; font-size: 12.5px; }
+  .drawer-mode { width: 100%; }
+  .drawer-mode button { flex: 1; justify-content: center; padding: 9px 6px; }
+  .drawer-top .top-search { max-width: none; margin: 0; flex: none; }
+  .nav a { padding: 12px; font-size: 15.5px; }
+
+  .bottom-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 12px rgba(16, 40, 30, 0.06); }
+  .bottom-nav a, .bottom-nav button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; font-size: 11px; color: #5d6d66; border: 0; background: transparent; text-decoration: none; cursor: pointer; }
+  .bottom-nav a.on { color: var(--green); font-weight: 700; }
+  .app.is-editor .bottom-nav { display: none; }
+
+  .main { overflow: visible; padding: 12px 10px 20px; }
+  .d-only, .top-icons .help-btn { display: none !important; }
+  .m-only { display: revert; }
+  .m-list { display: flex; flex-direction: column; gap: 8px; }
+  .m-card { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: #fff; cursor: pointer; }
+  .m-card:active { background: var(--green-bg-2); }
+  .split, .grid2, .grid3, .ed-grid { grid-template-columns: minmax(0, 1fr); }
+  .split > *, .grid2 > *, .grid3 > *, .grid4 > *, .grid5 > * { min-width: 0; }
+  .brandmark .os { white-space: nowrap; font-size: 15px; }
+  .page-head { gap: 8px; margin-bottom: 10px; }
+  .page-head h1 { font-size: 19px; }
+  .page-head .right { margin-left: 0; width: 100%; }
+  .card-h { padding: 12px 12px 4px; }
+  .card-b { padding: 8px 12px 14px; }
+  .ed-top { grid-template-columns: 1fr; }
+  .grid4, .grid5 { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { padding: 12px; }
+  .kpi .v { font-size: 19px; }
+  .stack { gap: 10px; }
+  .filters .inp { flex: 1 1 140px; }
+  .tabs { overflow-x: auto; padding: 0 4px; scrollbar-width: none; }
+  .dl { grid-template-columns: 92px 1fr; }
+  .bl-row { grid-template-columns: 92px 1fr; }
+  .kanban { grid-template-columns: repeat(5, 78vw); }
+
+  /* 입력 양식: 이름표를 입력칸 위로 */
+  .form, .form.wide { grid-template-columns: 1fr; gap: 4px; }
+  .form > label { margin-top: 8px; }
+  .form > label:first-child { margin-top: 0; }
+  .form .pair { grid-template-columns: 1fr; gap: 4px; }
+  .form .pair label { text-align: left; margin-top: 6px; }
+  .inp, select.inp, textarea.inp, .top-search input { font-size: 16px; }
+  .inp { padding: 9px 10px; }
+  .btn { padding: 9px 13px; }
+  .btn.sm { padding: 6px 9px; }
+
+  /* 목록 표는 가로로 밀어서 보기 */
+  table.tbl { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+  /* 팝업은 아래에서 올라오는 시트로 */
+  .modal-bg { padding: 0; place-items: end stretch; }
+  .modal, .modal.lg, .modal.xl { width: 100%; max-height: calc(100dvh - 24px); border-radius: 14px 14px 0 0; }
+  .modal-b { padding: 14px; }
+  .modal-f { flex-wrap: wrap; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .modal-f .btn { flex: 1 1 auto; }
+  .mail-grid { grid-template-columns: 1fr; }
+  .toast-wrap { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .toast { max-width: none; }
+
+  /* 견적 편집 */
+  .ed-head { gap: 8px; margin-bottom: 10px; }
+  .ed-title { font-size: 19px; margin-right: 0; }
+  .ed-title .doc-ico { width: 22px; height: 22px; }
+  .stepper { width: 100%; flex-wrap: nowrap; overflow-x: auto; gap: 4px; scrollbar-width: none; padding-bottom: 2px; }
+  .stepper .st { font-size: 12.5px; gap: 5px; padding-bottom: 4px; }
+  .stepper .st .n { width: 22px; height: 22px; font-size: 12px; }
+  .ed-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; margin: 0; gap: 8px; background: #fff; border-top: 1px solid var(--line); padding: 9px 10px calc(9px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 12px rgba(16, 40, 30, 0.08); }
+  .ed-actions .btn { flex: 1 1 0; padding: 11px 6px; font-size: 14px; min-width: 0; }
+  .readonly-banner { flex-wrap: wrap; font-size: 13px; }
+  .readonly-banner .muted { margin-left: 0 !important; }
+  .ed-right .card { height: 78vh; min-height: 460px; }
+  .items-tools .btn { padding: 8px 10px; }
+  .items-tools select.inp { width: 100% !important; }
+
+  /* 품목·비용 표 → 한 줄씩 카드 */
+  .tbl-wrap:has(table.items) { overflow: visible; }
+  table.items, table.items.costs { min-width: 0; display: block; }
+  table.items colgroup, table.items thead { display: none; }
+  table.items tbody { display: flex; flex-direction: column; gap: 8px; }
+  table.items tr { display: grid; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; gap: 2px 8px; align-items: center; background: #fff; }
+  table.items td { display: block; border: 0; height: auto; padding: 2px 0; min-width: 0; }
+  table.items td.r, table.items td.c { text-align: left; padding-right: 0; }
+  table.items td:empty { display: none; }
+  table.items td[data-label] { display: flex; align-items: center; gap: 8px; }
+  table.items td[data-label]::before { content: attr(data-label); flex: none; font-size: 12px; color: var(--muted); font-weight: 500; min-width: 30px; }
+  table.items td[data-label] > * { flex: 1; min-width: 0; }
+  table.items .inp.cell { border-color: var(--line-2); background: #fff; padding: 7px 8px; }
+  table.items .inp.cell.num, table.items .price-cell .inp.cell { text-align: right; }
+  table.items .price-cell { justify-content: flex-end; }
+  table.items tr.group, table.items tr.child { grid-template-columns: 24px 26px minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'sel no name name' 'spec spec spec qty' 'price price price price' 'amt amt amt amt' 'note note note note'; }
+  table.items tr.group { border-color: #b8d6c1; background: #f8fbf9; }
+  table.items tr.child { margin-left: 14px; }
+  table.items tr.child td.name { padding-left: 0; }
+  table.items .f-sel { grid-area: sel; }
+  table.items .f-no { grid-area: no; text-align: center; }
+  table.items .f-name { grid-area: name; }
+  table.items .f-spec { grid-area: spec; }
+  table.items .f-qty { grid-area: qty; }
+  table.items .f-price { grid-area: price; }
+  table.items .f-amt { grid-area: amt; font-variant-numeric: tabular-nums; justify-content: space-between; text-align: right; padding: 4px 2px 4px 0; }
+  table.items td.f-amt[data-label] > * { flex: none; }
+  table.items .f-note { grid-area: note; }
+  table.items.costs tr.child { margin-left: 0; grid-template-columns: 1fr 1fr auto; grid-template-areas: 'cat cat del' 'name name name' 'spec qty cov' 'price price price' 'amt amt amt' 'note note note'; }
+  table.items .f-cat { grid-area: cat; }
+  table.items .f-cov { grid-area: cov; }
+  table.items .f-cov > input { flex: none; width: 20px; height: 20px; }
+  table.items .f-del { grid-area: del; }
+  table.items tr.flat, table.items tr.sub, table.items tr.total, table.items tr.cat { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; margin-left: 0; }
+  table.items tr.sub td, table.items tr.total td { background: transparent; }
+  table.items tr.sub { background: var(--green-bg-2); border-color: #cfe6d6; }
+  table.items tr.total { background: var(--total-bg); border-color: #c7d6e2; }
+  table.items tr.total td { height: auto; }
+  table.items tr td[colspan='8'], table.items tr td[colspan='9'] { width: 100%; }
+}
+@media (max-width: 380px) {
+  .grid4, .grid5 { grid-template-columns: 1fr; }
+  .ed-actions .btn { font-size: 13px; padding: 11px 4px; }
+}
+
 @media print {
   .topbar, .sidebar { display: none; }
+}
+@media (max-width: 760px) {
+  .drawer-links { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 12px; padding-top: 10px; border-top: 1px solid var(--shell-line); }
+  .drawer-links button { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 0; background: transparent; color: #e9f1ed; font-size: 15px; text-align: left; border-radius: 8px; cursor: pointer; }
+  .drawer-links button:active { background: var(--shell-2); }
+  .sidebar .foot { display: none; }
+}
+@media (max-width: 760px) {
+  .filters > .row { flex-wrap: wrap; margin-left: 0 !important; width: 100%; }
+  .filters > .row > * { flex: 1 1 140px; }
 }

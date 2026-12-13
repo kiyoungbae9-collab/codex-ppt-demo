@@ -240,17 +240,17 @@ function CostsCard({ ctx }) {
                 <Fragment key={cat.key}>
                   {lines.map((c, i) => (
                     <tr key={c.id} className="child">
-                      <td className="small">{i === 0 ? <b>{cat.label}</b> : readOnly ? '' : (
+                      <td className="small f-cat">{i === 0 ? <b>{cat.label}</b> : readOnly ? '' : (
                         <select className="inp cell" value={c.category} onChange={(e) => patch(c.id, { category: e.target.value })}>{SERVICE_COST_CATEGORIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
                       )}</td>
-                      <td>{cell(c, 'name')}</td>
-                      <td className="c">{cell(c, 'spec', { c: true })}</td>
-                      <td className="c">{cell(c, 'qty', { num: true, c: true })}</td>
-                      <td className="r"><div className="price-cell"><PriceTag source={c.priceSource} />{cell(c, 'unitPrice', { money: true })}</div></td>
-                      <td className="r">{won(lineAmount(c))}</td>
-                      <td className="c"><input type="checkbox" checked={Boolean(c.covered)} disabled={readOnly} onChange={(e) => patch(c.id, { covered: e.target.checked })} /></td>
-                      <td>{cell(c, 'note')}</td>
-                      <td>{!readOnly && <button className="btn ghost sm" onClick={() => remove(c.id)} title="삭제"><Icon name="trash" size={14} /></button>}</td>
+                      <td className="f-name">{cell(c, 'name')}</td>
+                      <td className="c f-spec" data-label="규격">{cell(c, 'spec', { c: true })}</td>
+                      <td className="c f-qty" data-label="수량">{cell(c, 'qty', { num: true, c: true })}</td>
+                      <td className="r f-price" data-label="단가"><div className="price-cell"><PriceTag source={c.priceSource} />{cell(c, 'unitPrice', { money: true })}</div></td>
+                      <td className="r f-amt" data-label="금액">{won(lineAmount(c))}</td>
+                      <td className="c f-cov" data-label="무상"><input type="checkbox" checked={Boolean(c.covered)} disabled={readOnly} onChange={(e) => patch(c.id, { covered: e.target.checked })} aria-label="보증/무상" /></td>
+                      <td className="f-note" data-label="비고">{cell(c, 'note')}</td>
+                      <td className="f-del">{!readOnly && <button className="btn ghost sm" onClick={() => remove(c.id)} title="삭제" aria-label="삭제"><Icon name="trash" size={14} /></button>}</td>
                     </tr>
                   ))}
                   <tr className="sub"><td colSpan={5} className="c">{cat.label} 소계</td><td className="r">{won(sub)}</td><td colSpan={3} /></tr>
@@ -260,7 +260,7 @@ function CostsCard({ ctx }) {
             {!costs.length && <tr><td colSpan={9} className="c muted" style={{ padding: 22 }}>교체 부품비, 인건비, 출장비 등 비용 항목을 추가하세요.</td></tr>}
             {(() => {
               const covered = costs.filter((c) => c.covered).reduce((s, c) => s + lineAmount(c), 0);
-              return covered ? <tr className="child"><td /><td className="name">보증/무상 적용 차감</td><td colSpan={3} /><td className="r" style={{ color: '#c2410c' }}>-{won(covered)}</td><td colSpan={3} /></tr> : null;
+              return covered ? <tr className="child flat"><td /><td className="name">보증/무상 적용 차감</td><td colSpan={3} /><td className="r" style={{ color: '#c2410c' }}>-{won(covered)}</td><td colSpan={3} /></tr> : null;
             })()}
             <tr className="total">
               <td colSpan={5} className="c">합계 (VAT 별도)</td>
@@ -270,7 +270,7 @@ function CostsCard({ ctx }) {
           </tbody>
         </table>
       </div>
-      <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+      <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <span className="muted">할인</span>
         <div style={{ width: 150 }}><MoneyInput value={data.extraDiscount || ''} readOnly={readOnly} placeholder="0" onChange={(v) => update((d) => ({ ...d, extraDiscount: v }))} /></div>
         <span className="muted">원</span>
