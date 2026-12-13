@@ -66,7 +66,7 @@ export default function RightPanel({ businessType, data, bundle, version, quoteN
               )}
             </div>
             <div className="panel">
-              <QuotePreview data={data} company={data.companySnapshot || company} quoteNo={quoteNoText} versionLabel={label} vatRate={data.vatRate ?? vatRate} minRows={minRows} doc={hasDetail ? doc : 'quote'} />
+              <QuotePreview data={data} company={data.companySnapshot || company} quoteNo={quoteNoText} versionLabel={label} vatRate={data.vatRate ?? vatRate} minRows={minRows} doc={hasDetail ? doc : 'quote'} issued={issued} />
             </div>
           </>
         )}

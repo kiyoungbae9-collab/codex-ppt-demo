@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
-import { fontFaceCss } from '../shared/quoteTemplate.js';
+import { fontFaceCss } from '../shared/templateCommon.js';
 
 const require = createRequire(import.meta.url);
 let browserPromise;
@@ -57,7 +57,10 @@ async function browser() {
   return b;
 }
 
-export async function htmlToPdf(html, { footer = '' } = {}) {
+const DEFAULT_MARGIN = { top: '11mm', right: '11mm', bottom: '13mm', left: '11mm' };
+
+/** margin 은 문서 템플릿의 @page 여백과 같게 넘긴다 (바닥글도 같은 좌우 여백에 맞춘다) */
+export async function htmlToPdf(html, { footer = '', margin = DEFAULT_MARGIN } = {}) {
   const b = await browser();
   const page = await b.newPage();
   try {
@@ -70,8 +73,8 @@ export async function htmlToPdf(html, { footer = '' } = {}) {
       preferCSSPageSize: true,
       displayHeaderFooter: true,
       headerTemplate: '<div></div>',
-      footerTemplate: `<div style="font-size:7px;width:100%;padding:0 11mm;color:#777;display:flex;justify-content:space-between;font-family:Arial,sans-serif"><span>${safeFooter}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
-      margin: { top: '11mm', bottom: '13mm', left: '11mm', right: '11mm' },
+      footerTemplate: `<div style="font-size:7px;width:100%;padding:0 ${margin.right} 0 ${margin.left};color:#777;display:flex;justify-content:space-between;font-family:Arial,sans-serif"><span>${safeFooter}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      margin,
     });
   } finally {
     await page.close();

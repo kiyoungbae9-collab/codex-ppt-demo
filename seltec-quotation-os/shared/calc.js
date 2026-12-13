@@ -18,9 +18,12 @@ export function vatOf(supply, vatRate = 10) {
   return Math.floor((supply * toNumber(vatRate)) / 100);
 }
 
-function computeProduct(data) {
+// 소계: 제품 그룹이 2개 이상일 때, 하위 항목(옵션·설치 등)이 있는 그룹에만 표시한다.
+// (legacySubtotals: 이 규칙 이전에 발행된 견적서 미리보기용 — 하위 항목이 있으면 항상 표시)
+function computeProduct(data, { legacySubtotals = false } = {}) {
   const rows = [];
   let supply = 0;
+  const multi = (data.groups || []).length >= 2;
   const groups = (data.groups || []).map((g, gi) => {
     const mainAmount = lineAmount({ ...g, kind: 'product' });
     const lines = (g.children || []).map((c) => ({ ...c, amount: lineAmount(c) }));
@@ -35,7 +38,7 @@ function computeProduct(data) {
         amount: l.amount, note: l.note,
       });
     }
-    if (lines.length) rows.push({ type: 'subtotal', label: '소계', amount: subtotal });
+    if (lines.length && (multi || legacySubtotals)) rows.push({ type: 'subtotal', label: '소계', amount: subtotal });
     return { ...g, amount: mainAmount, subtotal, children: lines };
   });
   const extraDiscount = Math.abs(toNumber(data.extraDiscount));
@@ -84,8 +87,8 @@ function computeService(data) {
   return { categories, rows, supply: Math.max(0, supply), covered, extraDiscount };
 }
 
-export function computeQuote(data, vatRate = 10) {
-  const base = data?.businessType === 'SERVICE' ? computeService(data) : computeProduct(data || {});
+export function computeQuote(data, vatRate = 10, opts = {}) {
+  const base = data?.businessType === 'SERVICE' ? computeService(data) : computeProduct(data || {}, opts);
   const vat = vatOf(base.supply, vatRate);
   return { ...base, vat, total: base.supply + vat, vatRate: toNumber(vatRate) };
 }

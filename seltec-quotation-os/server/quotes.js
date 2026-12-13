@@ -3,7 +3,7 @@ import { all, nextSequence, one, peekSequence, run, tx } from './db.js';
 import { HttpError } from './auth.js';
 import { computeQuote, todayIso, toNumber } from '../shared/calc.js';
 import { BUSINESS_TYPES, FREE_SERVICE_TYPES, QUOTE_STATUS, REVISION_TYPES, SERVICE_TYPES } from '../shared/constants.js';
-import { renderQuoteHtml, renderTechDetailHtml } from '../shared/quoteTemplate.js';
+import { PRODUCT_PDF_MARGIN, QUOTE_DOC_FORM, SERVICE_PDF_MARGIN, renderQuoteHtml, renderTechDetailHtml } from '../shared/quoteTemplate.js';
 import { getSetting } from './settings.js';
 import { embeddedFontCss, htmlToPdf } from './pdf.js';
 import { storeFile } from './storage.js';
@@ -263,6 +263,7 @@ export function createVersion(quoteId, revisionType, changeNote, userId) {
     const label = `V${no}.0`;
     const data = JSON.parse(latest.data_json);
     delete data.companySnapshot;
+    delete data.docForm;
     data.header.quoteDate = todayIso();
     const t = totals(data);
     const { id } = run(
@@ -322,8 +323,10 @@ export async function renderPdfs({ data, quoteNo, versionLabel, company, waterma
     watermark,
   };
   const footer = `${quoteNo || 'PREVIEW'} ${versionLabel || ''}`.trim();
-  const quotePdf = await htmlToPdf(renderQuoteHtml(common), { footer });
-  const detailPdf = data.businessType === 'SERVICE' && data.techDetail?.attach ? await htmlToPdf(renderTechDetailHtml(common), { footer: `${footer} 기술지원 내역서` }) : null;
+  const isService = data.businessType === 'SERVICE';
+  const margin = isService ? SERVICE_PDF_MARGIN : PRODUCT_PDF_MARGIN;
+  const quotePdf = await htmlToPdf(renderQuoteHtml(common), { footer: isService ? `SELTEC · ${footer}` : footer, margin });
+  const detailPdf = isService && data.techDetail?.attach ? await htmlToPdf(renderTechDetailHtml(common), { footer: `SELTEC · ${footer} 기술지원 내역서`, margin }) : null;
   return { quotePdf, detailPdf };
 }
 
@@ -347,6 +350,7 @@ export async function issueVersion(quoteId, versionId, { data: rawData, confirmW
   const company = getSetting('company');
   data.companySnapshot = company;
   data.vatRate = vatRate();
+  data.docForm = QUOTE_DOC_FORM; // 발행 당시 양식 — 이후 양식이 바뀌어도 이 버전의 미리보기는 발행 PDF 와 같게 유지
   const { quotePdf, detailPdf } = await renderPdfs({ data, quoteNo: quote.quote_no, versionLabel: v.label, company });
   const t = totals(data);
 

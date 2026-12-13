@@ -4,15 +4,15 @@ import { fontFaceCss, renderQuoteHtml, renderTechDetailHtml } from '@shared/quot
 const SHEET_PX = 830; // 210mm + 여백
 
 /** 공식 견적서 실시간 미리보기 — 서버 PDF 와 동일한 템플릿 */
-export default function QuotePreview({ data, company, quoteNo, versionLabel, vatRate, minRows, doc = 'quote', watermark }) {
+export default function QuotePreview({ data, company, quoteNo, versionLabel, vatRate, minRows, doc = 'quote', watermark, issued = false }) {
   const wrap = useRef(null);
   const frame = useRef(null);
   const [scale, setScale] = useState(0.5);
   const [height, setHeight] = useState(1200);
   const html = useMemo(() => {
-    const o = { data, company, quoteNo, versionLabel, vatRate, minRows, logoSrc: '/api/settings/logo', fontCss: fontFaceCss('/fonts/'), watermark };
+    const o = { data, company, quoteNo, versionLabel, vatRate, minRows, logoSrc: '/api/settings/logo', fontCss: fontFaceCss('/fonts/'), watermark, issued };
     return doc === 'detail' ? renderTechDetailHtml(o) : renderQuoteHtml(o);
-  }, [data, company, quoteNo, versionLabel, vatRate, minRows, doc, watermark]);
+  }, [data, company, quoteNo, versionLabel, vatRate, minRows, doc, watermark, issued]);
 
   useEffect(() => {
     const el = wrap.current;

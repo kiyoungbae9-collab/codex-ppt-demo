@@ -7,6 +7,7 @@ import { client, designProductData, startApp } from './helpers.js';
 
 // 발행 PDF 에 로고 이미지가 실제로 들어갔는지 (PDF 이미지 객체 존재)
 const hasEmbeddedImage = (buf) => /\/Subtype\s*\/Image/.test(buf.toString('latin1'));
+const pdfPages = (buf) => (buf.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) || []).length;
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).replace(/-/g, '');
 
@@ -125,6 +126,8 @@ test('공식 발행: PDF 생성·보관 경로·SHA-256, 발행본 수정 불가
   assert.equal(sha, issuedV1.pdf_sha256);
   assert.equal(pdf.headers.get('x-file-sha256'), sha);
   assert.ok(hasEmbeddedImage(pdf.data), '발행 견적서 PDF 에 회사 로고 포함');
+  assert.equal(pdfPages(pdf.data), 1, '제품 견적서 1쪽');
+  assert.equal(issuedV1.data.docForm, 2, '발행 당시 양식 기록');
 
   const dir = path.join(app.dir, 'files', 'quotes', '티티에스', '제품도입', '가공라인 절삭유 자동희석 설비 도입', quote.quote_no, 'V1.0');
   const files = fs.readdirSync(dir).sort();
@@ -158,6 +161,7 @@ test('새 버전(가격 협상): V2.0 생성, V1.0 발행본 그대로 보존, V
   const v2 = r.data.versions[1];
   assert.equal(v2.label, 'V2.0');
   assert.equal(v2.status, 'draft');
+  assert.equal(v2.data.docForm, undefined, '양식 번호는 발행할 때 기록');
   // 작성 중 버전이 있으면 또 만들 수 없음
   assert.equal((await manager.post(`/api/quotes/${quote.id}/versions`, { revisionType: '사양 변경' })).status, 409);
 
@@ -230,7 +234,9 @@ test('AS 견적: 접수 연결, 번호 SEL-Q-AS-, 발행 시 기술지원 내역
   const det = await admin.get(`/api/files/${v.detail_pdf_file_id}`);
   assert.equal(det.data.subarray(0, 5).toString(), '%PDF-');
   assert.ok(hasEmbeddedImage(det.data), '기술지원 내역서 PDF 에 회사 로고 포함');
-  assert.ok(hasEmbeddedImage((await admin.get(`/api/files/${v.pdf_file_id}`)).data), 'AS 견적서 PDF 에 회사 로고 포함');
+  const asPdf = (await admin.get(`/api/files/${v.pdf_file_id}`)).data;
+  assert.ok(hasEmbeddedImage(asPdf), 'AS 견적서 PDF 에 회사 로고 포함');
+  assert.equal(pdfPages(asPdf), 1, 'AS 견적서는 1장');
   const dir = path.join(app.dir, 'files', 'quotes', detail.customer_name, 'AS기술지원', detail.receipt_no, r.data.quote.quote_no, 'V1.0');
   assert.equal(fs.readdirSync(dir).length, 3);
   const won = await manager.post(`/api/quotes/${r.data.quote.id}/status`, { status: 'won' });

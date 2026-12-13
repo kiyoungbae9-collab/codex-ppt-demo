@@ -253,7 +253,7 @@ function ItemsTable({ ctx }) {
                         <td>{cell(c, 'note')}</td>
                       </tr>
                     ))}
-                  {g.children.length > 0 && (
+                  {groups.length >= 2 && g.children.length > 0 && (
                     <tr className="sub">
                       <td /><td /><td className="c" colSpan={4}>소계</td><td className="r">{won(sub)}</td><td />
                     </tr>

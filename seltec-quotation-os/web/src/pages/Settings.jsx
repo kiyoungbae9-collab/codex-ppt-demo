@@ -74,6 +74,9 @@ function CompanyTab({ settings, isAdmin, onSaved }) {
         <label>대표 이메일</label><input {...bind('email')} />
         <label>대표자</label><input {...bind('ceo')} />
         <label>사업자번호</label><input {...bind('bizNo')} />
+        <label>입금계좌</label><input {...bind('bankAccount')} placeholder="예: ○○은행 000-000000-00-000 예금주 ㈜셀텍" />
+        <span />
+        <div className="muted small">입금계좌를 입력하면 제품 견적서 합계 아래와 AS 견적서 공급자 칸에 표시됩니다. 비워 두면 표시하지 않습니다.</div>
       </div>
       <div>
         <h4 style={{ marginBottom: 8 }}>로고 (견적서·화면 공통)</h4>

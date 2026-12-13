@@ -286,9 +286,10 @@ export default function ServiceForm({ ctx }) {
   const autoNotes = serviceAutoNotes(data);
   const recommended = techDetailRecommended(data);
   const flags = data.autoNoteFlags || {};
-  const flagLabels = { equipment: '대상 장비', scope: '작업 범위', conditions: '기술지원 조건', detail: '내역서 참조' };
+  const flagLabels = { detail: '내역서 첨부 시 참조 문구' };
   const auto = (
     <div className="stack" style={{ gap: 6 }}>
+      <div className="small muted">대상 장비·요청/증상·작업 범위·일정·보증 조건은 AS 견적서의 정해진 칸에 자동으로 들어갑니다.</div>
       <div className="row small muted">
         자동 반영:
         {Object.entries(flagLabels).map(([k, l]) => (

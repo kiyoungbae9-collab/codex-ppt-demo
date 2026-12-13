@@ -14,6 +14,7 @@ export const DEFAULTS = {
     email: 'seltec@daum.net',
     ceo: '',
     bizNo: '',
+    bankAccount: '', // 견적서 입금계좌 (예: ○○은행 000-000000-00-000 예금주 ㈜셀텍) — 비어 있으면 견적서에 표시하지 않음
     logoFileId: null,
   },
   quote: {
