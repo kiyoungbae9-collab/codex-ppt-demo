@@ -210,7 +210,7 @@ function ItemsTable({ ctx }) {
       <div className="tbl-wrap">
         <table className="items" data-testid="items-table">
           <colgroup>
-            <col style={{ width: 34 }} /><col style={{ width: 52 }} /><col /><col style={{ width: 66 }} /><col style={{ width: 62 }} /><col style={{ width: 118 }} /><col style={{ width: 120 }} /><col style={{ width: '22%' }} />
+            <col style={{ width: 34 }} /><col style={{ width: 44 }} /><col /><col style={{ width: 60 }} /><col style={{ width: 56 }} /><col style={{ width: 136 }} /><col style={{ width: 110 }} /><col style={{ width: '16%' }} />
           </colgroup>
           <thead>
             <tr>

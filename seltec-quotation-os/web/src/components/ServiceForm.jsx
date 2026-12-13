@@ -227,8 +227,8 @@ function CostsCard({ ctx }) {
       )}
     >
       <div className="tbl-wrap">
-        <table className="items" data-testid="costs-table">
-          <colgroup><col style={{ width: 104 }} /><col /><col style={{ width: 52 }} /><col style={{ width: 52 }} /><col style={{ width: 112 }} /><col style={{ width: 104 }} /><col style={{ width: 44 }} /><col style={{ width: "13%" }} /><col style={{ width: 34 }} /></colgroup>
+        <table className="items costs" data-testid="costs-table">
+          <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 52 }} /><col style={{ width: 52 }} /><col style={{ width: 124 }} /><col style={{ width: 100 }} /><col style={{ width: 44 }} /><col style={{ width: "11%" }} /><col style={{ width: 40 }} /></colgroup>
           <thead><tr><th>분류</th><th>항목</th><th>규격</th><th>수량</th><th>단가 (원)</th><th>금액 (원)</th><th title="보증/무상 처리">무상</th><th>비고</th><th /></tr></thead>
           <tbody>
             {SERVICE_COST_CATEGORIES.map((cat) => {
