@@ -28,6 +28,8 @@ npm start          # http://localhost:8080
 ```
 같은 사내망의 다른 PC에서는 `http://<서버PC의 IP>:8080` 으로 접속합니다. (Windows 방화벽에서 8080 포트 허용 필요)
 
+**Mac 자동 실행(권장):** `zsh scripts/mac/seltec-service.sh install` — 로그인하면 터미널 창 없이 서버가 켜집니다. `… desktop-app` 으로 바탕화면에 「SELTEC 견적」 앱 아이콘을 만듭니다. ([5장](#5-여러-사람핸드폰에서-함께-쓰기) 참고)
+
 **Mac 에서 간편 실행:** 위 설치를 한 번 마친 뒤 `SELTEC 견적 시작.command` 파일을 더블클릭하면 터미널 창에서 서버가 켜지고 브라우저가 열립니다. 터미널 창을 닫으면 종료됩니다. (처음 실행 시 macOS 가 막으면 파일을 우클릭 → [열기]. 기본은 이 Mac 에서만 접속 — 다른 PC 에서도 쓰려면 파일 안의 `HOST=127.0.0.1` 줄을 지우세요.)
 
 ### 최초 로그인
@@ -100,7 +102,54 @@ AI 기능을 쓰면 견적 내용(고객사·품목·증상 등)이 Anthropic AP
 
 ---
 
-## 5. 백업
+## 5. 여러 사람·핸드폰에서 함께 쓰기
+
+서버(견적 앱과 `data/` 폴더)는 **Mac 1대**에서 돌고, 다른 PC·핸드폰은 브라우저로 접속합니다. 모두 같은 데이터를 봅니다.
+
+### 5-1. Mac 자동 실행 + 바탕화면 아이콘
+```bash
+zsh scripts/mac/seltec-service.sh install      # 로그인하면 자동 실행 (터미널 창 없음), 전원 연결 중 잠자기 방지
+zsh scripts/mac/seltec-service.sh desktop-app  # 바탕화면 「SELTEC 견적」 앱 (Dock 에 끌어다 놓아도 됨)
+zsh scripts/mac/seltec-service.sh restart      # 프로그램 업데이트(npm run build) 후 다시 시작
+zsh scripts/mac/seltec-service.sh status | uninstall
+```
+- 서버는 Mac 안(`127.0.0.1:8080`)에서만 열립니다. 바깥 접속은 아래 Cloudflare 터널로만 들어옵니다.
+- **Mac 이 잠자거나 꺼지면 다른 사람도 접속할 수 없습니다.** 전원 어댑터를 꽂아 두세요(화면은 꺼져도 됨). 외부 모니터 없이 덮개를 닫으면 Mac 은 잠듭니다.
+- 기록: `data/logs/server.log`
+
+### 5-2. 사무실 밖에서 접속 — Cloudflare 터널 + Access
+```
+핸드폰·PC 브라우저 ──https──> Cloudflare Access (허용한 이메일만, 확인 코드) ──터널──> Mac 의 견적 앱 (로그인)
+```
+접속하는 사람은 **앱 설치 없이** 링크만 열면 됩니다. Cloudflare 무료 요금제(50명까지)를 쓰고, 도메인 비용만 듭니다.
+
+**관리자 준비 (처음 한 번)**
+1. Cloudflare 가입 → **도메인 등록**(Domain Registration)에서 견적용 도메인을 하나 삽니다.
+2. **Zero Trust** 시작 → 팀 이름 정하기 → **Free** 요금제.
+3. **Access → Applications → Add an application → Self-hosted** 로 두 개를 만듭니다.
+   - ① `견적 앱` — 도메인: 견적 주소(예: `quote.도메인`), 정책: **Allow**, 포함(Include) **Emails** 에 사용할 사람 이메일들, 세션 기간 1개월.
+   - ② `견적 PDF 링크` — 같은 주소에 경로 `api/files/*` 와 `api/quotes/preview-pdf/*`, 정책: **Bypass / Everyone**.
+     (iPhone 홈 화면 앱에서 PDF 를 열 때 이메일 확인을 다시 묻지 않게 하기 위함. 이 주소들은 견적 앱의 서명 토큰이 있어야만 열립니다.)
+   - 로그인 방법은 기본 **One-time PIN**(이메일로 받은 6자리 코드)을 씁니다.
+4. Mac 에서 터널 연결:
+   ```bash
+   zsh scripts/mac/seltec-tunnel.sh login              # 브라우저가 열리면 도메인 선택 → Authorize
+   zsh scripts/mac/seltec-tunnel.sh setup quote.도메인  # 터널 만들기 + 주소 연결 + 자동 실행
+   ```
+   Access 애플리케이션(3번)을 **먼저** 만든 뒤 setup 하세요. 기록: `data/logs/tunnel.log`
+
+**사용하는 사람**
+1. 관리자가 **환경설정 > 사용자·권한**에서 계정을 만들고 초기 비밀번호를 직접 전달합니다(처음 로그인할 때 새 비밀번호로 바꿈).
+2. 링크를 열고 → 이메일 입력 → 메일로 온 코드 입력 → 견적 앱 로그인.
+3. 핸드폰은 **홈 화면에 추가**: iPhone Safari 공유 버튼 → 홈 화면에 추가 / 갤럭시 Chrome·삼성 인터넷 메뉴 → 홈 화면에 추가.
+
+### 5-3. 동시 편집과 핸드폰 화면
+- 두 사람이 같은 견적을 고치다가 다른 사람이 먼저 저장했으면, 나중에 저장하는 사람에게 **"○○님이 먼저 저장했습니다"** 가 뜨고 [최신 내용 불러오기] / [내 내용으로 덮어쓰기] 중에 고릅니다. 화면에서 본 내용과 다른 내용으로 발행되는 일도 막습니다.
+- 핸드폰(화면 폭 760px 이하)에서는 메뉴가 왼쪽 서랍으로 들어가고, 아래쪽에 홈·새 견적·견적 관리 바로가기가 생깁니다. 견적 품목은 한 줄씩 카드로 보이고, 저장·미리보기·발행 버튼은 화면 아래에 붙어 있습니다.
+
+---
+
+## 6. 백업
 
 모든 데이터는 `data/` 폴더 하나에 있습니다.
 
@@ -114,7 +163,7 @@ AI 기능을 쓰면 견적 내용(고객사·품목·증상 등)이 Anthropic AP
 
 ---
 
-## 6. 개발·테스트
+## 7. 개발·테스트
 
 ```bash
 npm run dev:server   # API 서버 (변경 시 자동 재시작)
@@ -129,6 +178,6 @@ server/     API 서버 (Express + SQLite), PDF 생성, 메일 발송, AI
 shared/     금액 계산·공식 견적서 양식 (화면 미리보기와 PDF 가 같은 양식 사용)
 web/        화면 (React)
 tests/      자동 테스트
-scripts/    E2E 테스트
+scripts/    E2E 테스트, 아이콘 만들기, Mac 자동 실행·Cloudflare 터널 (scripts/mac/)
 docs/       개발 완료 보고서, 화면 캡처
 ```
