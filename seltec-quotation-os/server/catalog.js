@@ -105,9 +105,13 @@ function checkRequired(merged, body, isNew, hasApprovedPrice) {
   if ((isNew || body.price !== undefined) && blank(body.price) && !hasApprovedPrice) throw new HttpError(400, '표준견적가를 입력하세요.');
 }
 
+// 잘못 입력한 엄청난 금액(숫자가 이어 붙는 실수 등)이 공식 단가가 되지 않게
+export const MAX_PRICE = 1e12; // 1조 원
+
 function parsePrice(price) {
   const p = toNumber(price);
   if (!/\d/.test(String(price)) || !(p >= 0)) throw new HttpError(400, '가격을 숫자로 입력하세요.');
+  if (p >= MAX_PRICE) throw new HttpError(400, '가격이 너무 큽니다. 금액을 다시 확인하세요.');
   return Math.round(p);
 }
 
@@ -193,6 +197,7 @@ export function requestPrice(itemId, { price, effectiveFrom, note, approve }, us
   if (!item) throw new HttpError(404, '품목을 찾을 수 없습니다.');
   const p = toNumber(price);
   if (!(p >= 0) || price === '' || price === null || price === undefined) throw new HttpError(400, '가격을 입력하세요.');
+  if (p >= MAX_PRICE) throw new HttpError(400, '가격이 너무 큽니다. 금액을 다시 확인하세요.');
   return tx(() => {
     if (approve === true) {
       approveNow(itemId, Math.round(p), effectiveFrom || todayIso(), note, userId);

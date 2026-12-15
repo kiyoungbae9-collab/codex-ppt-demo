@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatWon, toNumber } from '@shared/calc.js';
 import { QUOTE_STATUS } from '@shared/constants.js';
 
@@ -164,19 +164,77 @@ export function useLoad(fn, deps = []) {
 }
 
 // ── Inputs ──────────────────────────────
+/**
+ * 금액 입력: 입력하는 동안에도 쉼표를 그대로 보여 준다(들어갈 때 글자가 바뀌지 않음).
+ * 처음 들어오면(클릭·Tab·터치) 금액 전체가 선택되어 새로 입력하면 금액이 바뀌고, 한 번 더 클릭하면 그 자리에 커서가 놓인다.
+ * 쉼표가 새로 붙거나 빠져도 커서는 '앞에 있는 숫자 개수' 기준으로 제자리에 둔다.
+ */
 export function MoneyInput({ value, onChange, className = 'inp num', readOnly, ...rest }) {
-  const [focus, setFocus] = useState(false);
-  const shown = focus ? (value === 0 || value ? String(value) : '') : value === '' || value === null || value === undefined ? '' : formatWon(value);
+  const ref = useRef(null);
+  const caret = useRef(null); // { digits: 커서 앞 숫자 개수, expect: 바뀔 화면 값 }
+  const shown = value === '' || value === null || value === undefined ? '' : formatWon(value);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const c = caret.current;
+    caret.current = null;
+    if (!c || !el || document.activeElement !== el || el.value !== c.expect) return;
+    let left = c.digits;
+    let pos = 0;
+    while (pos < el.value.length && left > 0) {
+      if (/\d/.test(el.value[pos])) left -= 1;
+      pos += 1;
+    }
+    el.setSelectionRange(pos, pos);
+  });
+  const change = (e) => {
+    const raw = e.target.value;
+    const at = e.target.selectionStart ?? raw.length;
+    let digits = raw.replace(/\D/g, '');
+    let before = raw.slice(0, at).replace(/\D/g, '').length;
+    // 쉼표만 지운 경우: 그 옆 숫자를 지운 것으로 본다
+    if (digits === shown.replace(/\D/g, '') && raw.length < shown.length) {
+      if (e.nativeEvent?.inputType === 'deleteContentForward') digits = digits.slice(0, before) + digits.slice(before + 1);
+      else if (before > 0) {
+        digits = digits.slice(0, before - 1) + digits.slice(before);
+        before -= 1;
+      }
+    }
+    const trimmed = digits.replace(/^0+(?=\d)/, '');
+    before = Math.max(0, before - (digits.length - trimmed.length));
+    if (!trimmed) {
+      caret.current = null;
+      return onChange('');
+    }
+    const n = Number(trimmed) * (raw.trim().startsWith('-') ? -1 : 1);
+    caret.current = { digits: before, expect: formatWon(n) };
+    onChange(n);
+  };
+  // 처음 들어올 때(클릭·Tab·터치) 금액 전체를 선택 → 바로 입력하면 새 금액으로 바뀜. 한 번 더 클릭하면 그 자리에 커서
+  const fresh = useRef(false);
   return (
     <input
       {...rest}
+      ref={ref}
       className={className}
       inputMode="numeric"
       readOnly={readOnly}
       value={shown}
-      onFocus={() => setFocus(true)}
-      onBlur={() => setFocus(false)}
-      onChange={(e) => onChange(e.target.value === '' ? '' : toNumber(e.target.value))}
+      onChange={change}
+      onFocus={(e) => {
+        if (readOnly) return;
+        e.target.select();
+        fresh.current = true;
+      }}
+      onMouseUp={(e) => {
+        if (fresh.current) e.preventDefault();
+        fresh.current = false;
+      }}
+      onKeyDown={() => {
+        fresh.current = false;
+      }}
+      onBlur={() => {
+        fresh.current = false;
+      }}
     />
   );
 }

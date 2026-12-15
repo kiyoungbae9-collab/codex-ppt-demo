@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { client, startApp } from './helpers.js';
+import { client, designProductData, startApp } from './helpers.js';
 
 let app;
 let manager;
@@ -143,4 +143,32 @@ test('이전 버전 DB: 새 칸(규격·상세 사양·납기·보증)이 자동
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('표준가격을 바꾸면 제품 관리·새 견적에는 새 단가, 이미 만든 견적 금액은 그대로', async () => {
+  const items = (await manager.get('/api/items?domain=PRODUCT')).data;
+  const smp = items.find((i) => i.code === 'SMP-PLUS');
+  const q = await manager.post('/api/quotes', { businessType: 'PRODUCT', data: designProductData(items) });
+  assert.equal(q.status, 200, JSON.stringify(q.data));
+  const before = q.data.versions[0];
+  const oldPrice = before.data.groups[0].unitPrice;
+
+  const r = await manager.post(`/api/items/${smp.id}/prices`, { price: oldPrice + 1000000, approve: true });
+  assert.equal(r.status, 200);
+  const list = (await manager.get('/api/items?domain=PRODUCT')).data.find((i) => i.id === smp.id);
+  assert.equal(list.approved_price, oldPrice + 1000000, '제품 관리·견적 품목 선택에 쓰는 목록에 새 단가');
+  assert.equal((await manager.get(`/api/items/${smp.id}`)).data.approved_price, oldPrice + 1000000, '품목 수정 창에 새 단가');
+
+  const after = (await manager.get(`/api/quotes/${q.data.quote.id}`)).data.versions[0];
+  assert.equal(after.data.groups[0].unitPrice, oldPrice, '이미 만든 견적의 단가는 그대로');
+  assert.equal(after.supply_amount, before.supply_amount, '견적 금액도 그대로');
+});
+
+test('잘못 입력한 엄청난 금액(1조 원 이상)은 공식 단가로 저장하지 않음', async () => {
+  const r = await manager.post('/api/items', { ...base, name: '큰 금액 시험', price: 1850000021000000 });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /너무 큽니다/);
+  const p = await manager.post(`/api/items/${created.id}/prices`, { price: 2e12, approve: true });
+  assert.equal(p.status, 400, '가격 등록 화면도 같은 확인');
+  assert.equal((await manager.post(`/api/items/${created.id}/prices`, { price: 999999999999, approve: true })).status, 200, '1조 원 미만은 그대로 저장');
 });
