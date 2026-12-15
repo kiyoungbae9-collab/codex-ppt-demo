@@ -374,7 +374,7 @@ const stamp = () => {
 /** 트윈 폴더가 git 저장소이면 바뀐 내용을 커밋한다. 커밋했으면 true. */
 export async function commitTwin(dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return false;
-  const status = (await git(dir, ['status', '--porcelain'])).trim();
+  const status = (await git(dir, ['status', '--porcelain', '--untracked-files=all'])).trim();
   if (!status) return false;
   await git(dir, ['add', '-A']);
   const count = status.split('\n').length;

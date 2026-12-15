@@ -102,6 +102,8 @@ test('디지털 트윈: git 저장소면 자동 커밋하고 origin에 올림', 
     spawnSync('git', ['-C', twinDir, 'remote', 'add', 'origin', remote]);
     await twin.flushTwin();
     assert.match(gitOut(twinDir, 'log', '-1', '--format=%an|%s'), /^SELTEC 견적 시스템\|자동 저장 \d{4}-\d\d-\d\d \d\d:\d\d \(\d+개 파일\)$/);
+    const files = listMd(twinDir).length;
+    assert.ok(gitOut(twinDir, 'log', '-1', '--format=%s').endsWith(`(${files}개 파일)`), '새 폴더 안의 파일도 하나씩 셈');
     assert.equal(gitOut(twinDir, 'status', '--porcelain'), '', '모두 커밋됨');
     assert.equal(await twin.commitTwin(twinDir), false, '바뀐 것이 없으면 커밋하지 않음');
 
