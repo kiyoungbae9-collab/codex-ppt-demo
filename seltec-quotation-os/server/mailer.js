@@ -104,7 +104,7 @@ function candidateAttachments(quote, version, data) {
   add(version.detail_pdf_file_id, null, '기술지원 내역서', true);
   const selected = new Set(data.attachments || []);
   const docs = selected.size
-    ? all(`SELECT d.*, f.original_name FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id IN (${[...selected].map(() => '?').join(',')})`, ...selected)
+    ? all(`SELECT d.*, f.original_name FROM documents d JOIN files f ON f.id = d.file_id WHERE d.active = 1 AND d.id IN (${[...selected].map(() => '?').join(',')})`, ...selected)
     : [];
   for (const d of docs) add(d.file_id, d.original_name, DOC_TYPES[d.doc_type]?.label || '첨부자료', true);
   // 관련 자료(선택 해제 상태로 제안)
@@ -265,7 +265,7 @@ export async function sendQuoteEmail(quoteId, versionId, payload, user) {
   if (!String(payload.subject || '').trim()) throw new HttpError(400, '메일 제목을 입력하세요.');
   const fileIds = [...new Set((payload.attachmentFileIds || []).map(Number))];
   if (!fileIds.includes(version.pdf_file_id)) throw new HttpError(400, '공식 견적서 PDF는 반드시 첨부해야 합니다.');
-  const allowed = new Set([version.pdf_file_id, version.detail_pdf_file_id, ...all('SELECT file_id FROM documents').map((d) => d.file_id)]);
+  const allowed = new Set([version.pdf_file_id, version.detail_pdf_file_id, ...all('SELECT file_id FROM documents WHERE active = 1').map((d) => d.file_id)]);
   const atts = fileIds.map((id) => {
     if (!allowed.has(id)) throw new HttpError(400, '첨부할 수 없는 파일이 포함되어 있습니다.');
     const f = fileRecord(id);

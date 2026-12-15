@@ -4,6 +4,7 @@ import { useApp } from '../App.jsx';
 import { Card, Empty, ErrorBox, fileSize, Icon, Spinner, useLoad, useToast, won } from '../components/ui.jsx';
 import { PriceTag, priceOf } from '../components/ItemPicker.jsx';
 import { ItemForm, PriceDetail } from './Prices.jsx';
+import { DocEditModal } from '../components/DocActions.jsx';
 import { DOC_TYPES, PRODUCT_PRICE_CATEGORIES } from '@shared/constants.js';
 
 const specRows = (item) => {
@@ -15,10 +16,11 @@ const specRows = (item) => {
   }
 };
 
-function ItemDocs({ item, onChanged }) {
+function ItemDocs({ item, onChanged, canManage }) {
   const toast = useToast();
   const ref = useRef(null);
   const [type, setType] = useState('brochure');
+  const [edit, setEdit] = useState(null);
   const docs = useLoad(() => api.get(`/api/documents?itemId=${item.id}`), [item.id]);
   const upload = async (file) => {
     if (!file) return;
@@ -41,6 +43,11 @@ function ItemDocs({ item, onChanged }) {
             <Icon name="pdf" className="pdf-ico" />
             <a className="nm" href={fileUrl(d.file_id)} target="_blank" rel="noreferrer">{d.original_name}</a>
             <span className="muted small">{DOC_TYPES[d.doc_type]?.label} · {fileSize(d.size)}</span>
+            {canManage && (
+              <button className="btn ghost sm" title="수정·삭제" onClick={() => setEdit(d)} data-testid="doc-edit">
+                <Icon name="edit" size={14} />수정
+              </button>
+            )}
           </div>
         ))}
         {docs.data && !docs.data.length && <div className="muted small" style={{ padding: 6 }}>연결된 브로셔·기술사양서가 없습니다.</div>}
@@ -54,6 +61,7 @@ function ItemDocs({ item, onChanged }) {
         <input ref={ref} type="file" hidden onChange={(e) => upload(e.target.files?.[0])} />
         <button className="btn sm" onClick={() => ref.current.click()}><Icon name="clip" size={14} />파일 업로드</button>
       </div>
+      {edit && <DocEditModal doc={edit} types={['brochure', 'spec', 'other']} onClose={() => setEdit(null)} onDone={() => { docs.reload(); onChanged?.(); }} />}
     </div>
   );
 }
@@ -141,7 +149,7 @@ export default function Catalog() {
               </table>
               <div className="muted small" style={{ marginTop: 8 }}>모든 제품 공통 품목 {commonCount}개(운송비 등)도 견적에서 함께 보입니다. 등록·연결은 '옵션·부속품 관리'에서 합니다.</div>
             </Card>
-            <Card title="브로셔 · 기술사양서"><ItemDocs item={current} /></Card>
+            <Card title="브로셔 · 기술사양서"><ItemDocs item={current} canManage={canManage} /></Card>
           </div>
         ) : <Card><Empty>제품을 선택하세요.</Empty></Card>}
       </div>

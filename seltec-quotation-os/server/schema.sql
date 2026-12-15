@@ -322,9 +322,23 @@ CREATE TRIGGER IF NOT EXISTS trg_files_no_update
 BEFORE UPDATE ON files
 BEGIN SELECT RAISE(ABORT, 'FILE_RECORD_IMMUTABLE'); END;
 
-CREATE TRIGGER IF NOT EXISTS trg_files_no_delete
+-- 파일 레코드 삭제: 자료실 자료(브로셔 등) 중 어디에도 쓰이지 않은 파일만 지울 수 있다.
+-- 견적서 PDF·견적 데이터·로고, 자료 목록에 남아 있는 파일, 메일 발송 기록에 들어간 파일은 지울 수 없다.
+CREATE TRIGGER IF NOT EXISTS trg_files_delete_guard
 BEFORE DELETE ON files
+WHEN OLD.category IS NULL
+  OR OLD.category NOT IN ('brochure','spec','company','site_photo','inspection_report','part_doc','work_scope','other')
+  OR EXISTS (SELECT 1 FROM documents WHERE file_id = OLD.id)
+  OR EXISTS (SELECT 1 FROM quote_versions WHERE pdf_file_id = OLD.id OR detail_pdf_file_id = OLD.id)
+  OR EXISTS (SELECT 1 FROM emails e, json_each(e.attachments_json) a WHERE json_extract(a.value, '$.fileId') = OLD.id)
 BEGIN SELECT RAISE(ABORT, 'FILE_RECORD_IMMUTABLE'); END;
+
+-- 자료 삭제: 공식 발행된 견적의 첨부자료이거나 메일로 보낸(보내려던) 자료는 지울 수 없다(목록에서 숨기기만).
+CREATE TRIGGER IF NOT EXISTS trg_documents_delete_guard
+BEFORE DELETE ON documents
+WHEN EXISTS (SELECT 1 FROM quote_versions v, json_each(v.data_json, '$.attachments') a WHERE v.status = 'issued' AND a.value = OLD.id)
+  OR EXISTS (SELECT 1 FROM emails e, json_each(e.attachments_json) a WHERE json_extract(a.value, '$.fileId') = OLD.file_id)
+BEGIN SELECT RAISE(ABORT, 'DOCUMENT_IN_USE'); END;
 
 -- 발송 기록은 'sending' 상태에서 결과(sent/failed)로 한 번만 확정된다
 CREATE TRIGGER IF NOT EXISTS trg_emails_finalized

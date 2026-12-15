@@ -30,6 +30,8 @@ function migrate() {
     INSERT OR IGNORE INTO item_products(item_id, product_id) SELECT id, parent_id FROM price_items WHERE parent_id IS NOT NULL;
     UPDATE price_items SET parent_id = NULL WHERE parent_id IS NOT NULL;
     COMMIT;`);
+  // 예전 '파일은 절대 삭제 금지' 트리거 → 안 쓴 자료실 파일만 지울 수 있는 trg_files_delete_guard(schema.sql)로 바뀜
+  db.exec('DROP TRIGGER IF EXISTS trg_files_no_delete');
 }
 
 export function getDb() {

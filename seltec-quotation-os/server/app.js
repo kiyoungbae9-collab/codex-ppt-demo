@@ -72,7 +72,7 @@ export function createApp() {
       status = 409;
       code = 'ISSUED_VERSION_IMMUTABLE';
       message = '공식 발행된 견적 버전은 변경할 수 없습니다.';
-    } else if (/FILE_RECORD_IMMUTABLE|EMAIL_LOG_IMMUTABLE/.test(message)) {
+    } else if (/FILE_RECORD_IMMUTABLE|EMAIL_LOG_IMMUTABLE|DOCUMENT_IN_USE/.test(message)) {
       status = 409;
       message = '보관된 문서·발송 기록은 변경할 수 없습니다.';
     } else if (err.type === 'entity.too.large' || code === 'LIMIT_FILE_SIZE') {

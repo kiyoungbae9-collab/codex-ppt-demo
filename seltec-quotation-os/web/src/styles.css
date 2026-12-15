@@ -242,6 +242,7 @@ table.items tr.cat td { background: #f7f9f8; font-weight: 700; color: #26453a; }
 .attach-list .a { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid #eef1ef; }
 .attach-list .a .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-ico { color: #dc2626; flex: none; }
+.ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .preview-wrap { background: #e9edeb; height: 100%; overflow-x: hidden; overflow-y: auto; position: relative; } /* 축소 표시된 견적서의 원래 폭 때문에 가로 스크롤이 생기지 않도록 */
 .preview-wrap iframe { border: 0; transform-origin: 0 0; display: block; background: transparent; }

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import { api, fileUrl, qs } from '../api.js';
 import { navigate } from '../router.js';
-import { Card, Confirm, ErrorBox, fileSize, fmtDate, Icon, Spinner, Tabs, useLoad, useToast } from '../components/ui.jsx';
+import { Card, ErrorBox, fileSize, fmtDate, Icon, Spinner, Tabs, useLoad, useToast } from '../components/ui.jsx';
 import { DOC_TYPES } from '@shared/constants.js';
+import { useApp } from '../App.jsx';
+import { DocEditModal } from '../components/DocActions.jsx';
 
 const TYPES = {
   PRODUCT: ['brochure', 'spec', 'company', 'other'],
@@ -11,11 +13,13 @@ const TYPES = {
 
 export default function Documents({ domain }) {
   const toast = useToast();
+  const { user } = useApp();
+  const canManage = ['manager', 'admin'].includes(user.role);
   const ref = useRef(null);
   const [tab, setTab] = useState('lib');
   const [f, setF] = useState({ docType: '', q: '' });
   const [up, setUp] = useState({ docType: TYPES[domain][0], itemId: '' });
-  const [del, setDel] = useState(null);
+  const [edit, setEdit] = useState(null);
   const docs = useLoad(() => api.get(`/api/documents${qs({ domain, docType: f.docType, q: f.q, library: tab === 'lib' ? 1 : '' })}`), [domain, f.docType, f.q, tab]);
   const items = useLoad(() => api.get(`/api/items?domain=${domain}`), [domain]);
   const rows = (docs.data || []).filter((d) => (tab === 'lib' ? !d.quote_id : d.quote_id));
@@ -35,7 +39,7 @@ export default function Documents({ domain }) {
     <div>
       <div className="page-head">
         <h1>{domain === 'SERVICE' ? '현장·기술자료' : '브로셔/기술자료'}</h1>
-        <span className="muted small">견적 이메일에 첨부할 자료를 보관합니다. 파일은 data/files 폴더에 원본 그대로 저장되며 덮어쓰지 않습니다.</span>
+        <span className="muted small">견적 이메일에 첨부할 자료를 보관합니다. 파일은 data/files 폴더에 원본 그대로 저장되며 덮어쓰지 않습니다. 잘못 올린 자료는 승인권자·관리자가 [수정]에서 파일을 바꾸거나 삭제합니다.</span>
       </div>
       <Card>
         <Tabs value={tab} onChange={setTab} tabs={[{ key: 'lib', label: '자료실' }, { key: 'quote', label: domain === 'SERVICE' ? '견적별 현장자료' : '견적별 전용 자료' }]} />
@@ -74,7 +78,7 @@ export default function Documents({ domain }) {
                   <td>
                     <div className="row">
                       <a className="btn ghost sm" href={fileUrl(d.file_id, true)} title="다운로드"><Icon name="download" size={14} /></a>
-                      <button className="btn ghost sm" title="목록에서 숨기기" onClick={() => setDel(d)}><Icon name="trash" size={14} /></button>
+                      {canManage && <button className="btn ghost sm" title="수정·삭제" onClick={() => setEdit(d)} data-testid="doc-edit"><Icon name="edit" size={14} /></button>}
                     </div>
                   </td>
                 </tr>
@@ -84,11 +88,7 @@ export default function Documents({ domain }) {
           </table>
         )}
       </Card>
-      {del && (
-        <Confirm title="자료 숨기기" danger okLabel="숨기기" onCancel={() => setDel(null)} onOk={async () => { await api.del(`/api/documents/${del.id}`); setDel(null); docs.reload(); toast('목록에서 숨겼습니다.', 'ok'); }}>
-          <b>{del.original_name}</b>을(를) 자료 목록에서 숨깁니다. 이미 발행·발송된 견적에서 참조한 파일은 기록 보존을 위해 삭제하지 않습니다.
-        </Confirm>
-      )}
+      {edit && <DocEditModal doc={edit} types={TYPES[domain]} onClose={() => setEdit(null)} onDone={docs.reload} />}
     </div>
   );
 }

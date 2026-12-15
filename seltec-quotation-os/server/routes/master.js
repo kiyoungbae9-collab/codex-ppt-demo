@@ -5,6 +5,7 @@ import { all, one, run, tx } from '../db.js';
 import { HttpError, requireRole } from '../auth.js';
 import { decidePrice, getItem, listItems, pendingPrices, requestPrice, saveItemWithPrice } from '../catalog.js';
 import { absolutePath, decodeUploadName, fileRecord, storeFile } from '../storage.js';
+import { docRelDir, docRow, removeDocument, replaceDocument, setDocType } from '../documents.js';
 import { nextReceiptNo } from '../quotes.js';
 import { DOC_TYPES, AS_TICKET_STATUS, SERVICE_TYPES } from '../../shared/constants.js';
 import { todayIso } from '../../shared/calc.js';
@@ -246,12 +247,7 @@ r.post('/documents', upload.single('file'), (req, res) => {
   const docType = DOC_TYPES[b.docType] ? b.docType : 'other';
   const domain = ['PRODUCT', 'SERVICE', 'COMMON'].includes(b.domain) ? b.domain : DOC_TYPES[docType].domain;
   const name = decodeUploadName(req.file.originalname);
-  let relDir = `library/${DOC_TYPES[docType].label}`;
-  if (b.quoteId) {
-    const q = one('SELECT q.quote_no, q.business_type, c.name AS customer FROM quotes q LEFT JOIN customers c ON c.id = q.customer_id WHERE q.id = ?', Number(b.quoteId));
-    if (!q) throw new HttpError(404, '견적을 찾을 수 없습니다.');
-    relDir = ['quotes', q.customer || '_고객사미지정', q.business_type === 'SERVICE' ? 'AS기술지원' : '제품도입', '_첨부자료', q.quote_no].join('/');
-  }
+  const relDir = docRelDir(docType, b.quoteId);
   const doc = tx(() => {
     const f = storeFile({ relDir, fileName: name, buffer: req.file.buffer, mime: req.file.mimetype, category: docType, userId: req.user.id });
     return insert('documents', {
@@ -265,20 +261,16 @@ r.post('/documents', upload.single('file'), (req, res) => {
       created_by: req.user.id,
     });
   });
-  res.json(one('SELECT d.*, f.original_name, f.size, f.mime FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = ?', doc));
+  res.json(docRow(doc));
 });
 
-r.put('/documents/:id', (req, res) => {
-  const v = pick(req.body, ['title', 'doc_type', 'domain', 'item_id', 'description', 'active']);
-  update('documents', Number(req.params.id), v);
-  res.json(one('SELECT * FROM documents WHERE id = ?', Number(req.params.id)));
-});
-
-// 문서 목록에서 숨김(파일 자체는 보존: 발행된 견적·발송 기록이 참조할 수 있음)
-r.delete('/documents/:id', (req, res) => {
-  run('UPDATE documents SET active = 0 WHERE id = ?', Number(req.params.id));
-  res.json({ ok: true });
-});
+// 자료 수정·삭제는 승인권자·관리자만 (올리기는 모든 직원)
+r.put('/documents/:id', requireRole('manager'), (req, res) => res.json(setDocType(req.params.id, req.body?.doc_type)));
+r.post('/documents/:id/replace', requireRole('manager'), upload.single('file'), (req, res) =>
+  res.json(replaceDocument(req.params.id, req.file, { docType: req.body?.docType }, req.user.id)),
+);
+// 어디에도 쓰이지 않은 자료는 파일까지 삭제, 발행된 견적·메일 발송 기록에 쓰인 자료는 목록에서만 뺀다
+r.delete('/documents/:id', requireRole('manager'), (req, res) => res.json(removeDocument(req.params.id)));
 
 r.get('/files/:id', (req, res) => {
   const f = fileRecord(Number(req.params.id));
