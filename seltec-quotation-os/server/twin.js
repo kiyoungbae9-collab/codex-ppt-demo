@@ -226,16 +226,24 @@ export function buildTwin() {
     });
     md += `# 품목 ${i.name} (${i.code})${i.active ? '' : ' (보관)'}\n\n`;
     md += fields([
-      ['업무', BUSINESS_TYPES[i.domain]?.label], ['분류', catLabel(i)], ['규격/단위', i.spec],
+      ['업무', BUSINESS_TYPES[i.domain]?.label], ['분류', catLabel(i)], ['규격', i.specification], ['단위', i.spec],
+      ['기본 납기', i.lead_time], ['무상 보증기간', blank(i.warranty_months) ? '' : `${i.warranty_months}개월`],
       ['상위 제품', parent ? link(f, PATHS.item(parent), parent.name) : ''],
       ['지역', i.region], ['장비 모델', i.equipment_model],
       ['공식 단가(승인)', approvedPrice.has(i.id) ? won(approvedPrice.get(i.id)) : '승인된 가격 없음'],
       ['웹 주소', i.web_url], ['등록', i.created_at], ['최종 수정', i.updated_at],
     ]);
+    let specRows = [];
+    try {
+      specRows = JSON.parse(i.spec_details || '[]');
+    } catch {
+      // 손상된 값은 건너뜀
+    }
+    if (specRows.length) md += `\n## 상세 사양\n\n${table(['항목', '값'], specRows.map((r) => [r.label, r.value]))}`;
     md += section('설명', i.description) + section('기본 특이사항', i.default_notes);
     const children = items.filter((x) => x.parent_id === i.id);
     if (children.length) {
-      md += `\n## 구성 품목\n\n${table(['분류', '품목', '규격', '공식 단가'], children.map((x) => [catLabel(x), link(f, PATHS.item(x), x.name), x.spec, won(approvedPrice.get(x.id))]))}`;
+      md += `\n## 구성 품목\n\n${table(['분류', '품목', '규격', '단위', '공식 단가'], children.map((x) => [catLabel(x), link(f, PATHS.item(x), x.name), x.specification, x.spec, won(approvedPrice.get(x.id))]))}`;
     }
     const prices = all('SELECT * FROM price_versions WHERE item_id = ? ORDER BY id DESC', i.id);
     md += `\n## 가격 이력\n\n${table(
@@ -263,8 +271,8 @@ export function buildTwin() {
   let itemIndex = idx('price_item_index', '품목·표준가격 목록');
   for (const domain of ['PRODUCT', 'SERVICE']) {
     itemIndex += `## ${BUSINESS_TYPES[domain].label}\n\n${table(
-      ['분류', '품목', '코드', '규격', '공식 단가', '상태'],
-      items.filter((i) => i.domain === domain).map((i) => [catLabel(i), link('품목/목록.md', PATHS.item(i), i.name), i.code, i.spec, won(approvedPrice.get(i.id)), active(i.active)]),
+      ['분류', '품목', '코드', '규격', '단위', '공식 단가', '상태'],
+      items.filter((i) => i.domain === domain).map((i) => [catLabel(i), link('품목/목록.md', PATHS.item(i), i.name), i.code, i.specification, i.spec, won(approvedPrice.get(i.id)), active(i.active)]),
     )}\n`;
   }
   files.set('품목/목록.md', itemIndex);

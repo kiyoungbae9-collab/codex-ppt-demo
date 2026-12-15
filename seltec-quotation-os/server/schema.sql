@@ -99,6 +99,10 @@ CREATE TABLE IF NOT EXISTS price_items (
   description TEXT,
   default_notes TEXT,
   web_url TEXT,
+  specification TEXT,      -- 규격 (예: 220V · 1HP · 500L/h). 견적서에는 출력하지 않고 기록·참고용
+  spec_details TEXT,       -- 상세 사양 표 JSON [{label, value}]
+  lead_time TEXT,          -- 기본 납기 (제품을 견적에 넣으면 납기 칸에 자동 입력)
+  warranty_months INTEGER, -- 무상 보증기간(개월). 설치 장비 등록 시 보증 만료일 계산에 사용
   sort INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),

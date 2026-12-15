@@ -43,7 +43,7 @@ export default function ItemPicker({ items, title, onPick, onClose, categories, 
         <table className="tbl">
           <thead>
             <tr>
-              <th>분류</th><th>코드</th><th>품목명</th><th>규격</th><th>관련 제품/장비</th><th className="num">표준가격</th><th className="c">상태</th><th />
+              <th>분류</th><th>코드</th><th>품목명</th><th>규격 / 단위</th><th>관련 제품/장비</th><th className="num">표준가격</th><th className="c">상태</th><th />
             </tr>
           </thead>
           <tbody>
@@ -54,7 +54,7 @@ export default function ItemPicker({ items, title, onPick, onClose, categories, 
                   <td>{labels[i.category] || i.category}</td>
                   <td className="muted small">{i.code}</td>
                   <td><b>{i.name}</b>{i.description ? <div className="muted small">{i.description}</div> : null}</td>
-                  <td>{i.spec}</td>
+                  <td className="small">{[i.specification, i.spec].filter(Boolean).join(' / ')}</td>
                   <td className="small">{i.parent_name || i.equipment_model || i.region || ''}</td>
                   <td className="num">{p.priceSource === 'missing' ? '-' : won(p.unitPrice)}</td>
                   <td className="c">{p.priceSource === 'approved' ? <span className="tag green">승인</span> : <PriceTag source={p.priceSource} />}</td>

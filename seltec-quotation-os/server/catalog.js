@@ -1,4 +1,4 @@
-// 제품·AS 표준가격: 등록(승인 대기) → 승인/반려. 승인된 가격만 공식 단가.
+// 제품·AS 표준가격: 등록(승인 대기) → 승인/반려, 또는 승인권자·관리자가 등록과 동시에 승인. 승인된 가격만 공식 단가.
 import { all, one, run, tx } from './db.js';
 import { HttpError } from './auth.js';
 import { todayIso, toNumber } from '../shared/calc.js';
@@ -37,11 +37,94 @@ export function getItem(id) {
   return { ...item, prices, children };
 }
 
-const ITEM_FIELDS = ['domain', 'category', 'code', 'name', 'spec', 'parent_id', 'region', 'equipment_model', 'description', 'default_notes', 'web_url', 'sort', 'active'];
+const ITEM_FIELDS = [
+  'domain', 'category', 'code', 'name', 'spec', 'parent_id', 'region', 'equipment_model', 'description', 'default_notes', 'web_url', 'sort', 'active',
+  'specification', 'spec_details', 'lead_time', 'warranty_months',
+];
 
-export function saveItem(body, id) {
+const blank = (v) => v === undefined || v === null || String(v).trim() === '';
+
+/** 상세 사양 표: [{label, value}] → JSON 문자열 (빈 줄 제외) */
+function specDetailsJson(v) {
+  if (v === null || v === '') return null;
+  let rows = v;
+  if (typeof v === 'string') {
+    try {
+      rows = JSON.parse(v || '[]');
+    } catch {
+      throw new HttpError(400, '상세 사양 형식이 올바르지 않습니다.');
+    }
+  }
+  if (!Array.isArray(rows)) throw new HttpError(400, '상세 사양 형식이 올바르지 않습니다.');
+  const clean = rows
+    .map((r) => ({ label: String(r?.label ?? '').trim().slice(0, 100), value: String(r?.value ?? '').trim().slice(0, 500) }))
+    .filter((r) => r.label || r.value);
+  return clean.length ? JSON.stringify(clean) : null;
+}
+
+function normalizeItem(body) {
   const v = {};
   for (const f of ITEM_FIELDS) if (body[f] !== undefined) v[f] = body[f] === '' && f.endsWith('_id') ? null : body[f];
+  for (const f of ['code', 'name', 'spec', 'specification', 'lead_time']) if (typeof v[f] === 'string') v[f] = v[f].trim();
+  if (v.spec_details !== undefined) v.spec_details = specDetailsJson(v.spec_details);
+  if (v.warranty_months !== undefined) {
+    if (blank(v.warranty_months)) v.warranty_months = null;
+    else {
+      const n = Number(v.warranty_months);
+      if (!Number.isInteger(n) || n < 0 || n > 600) throw new HttpError(400, '무상 보증기간은 0~600 사이의 개월 수로 입력하세요.');
+      v.warranty_months = n;
+    }
+  }
+  return v;
+}
+
+// 제품 도입 품목의 필수 항목: 단위·표준견적가(모든 분류), 규격(제품·옵션·부속품)
+export const SPEC_REQUIRED = ['product', 'option', 'part'];
+
+function checkRequired(merged, body, isNew, hasApprovedPrice) {
+  if (merged.domain !== 'PRODUCT') return;
+  const touched = (f) => isNew || body[f] !== undefined;
+  if (SPEC_REQUIRED.includes(merged.category) && touched('specification') && blank(merged.specification)) throw new HttpError(400, '규격을 입력하세요.');
+  if (touched('spec') && blank(merged.spec)) throw new HttpError(400, '단위를 입력하세요. (예: SET, EA, 식)');
+  if ((isNew || body.price !== undefined) && blank(body.price) && !hasApprovedPrice) throw new HttpError(400, '표준견적가를 입력하세요.');
+}
+
+function parsePrice(price) {
+  const p = toNumber(price);
+  if (!/\d/.test(String(price)) || !(p >= 0)) throw new HttpError(400, '가격을 숫자로 입력하세요.');
+  return Math.round(p);
+}
+
+/**
+ * 품목 등록·수정 화면 저장: 품목 정보 + 표준견적가.
+ * 가격을 넣으면(승인권자·관리자만 이 API 를 쓸 수 있음) 그 자리에서 승인된 공식 단가가 되고 가격 이력에 남는다.
+ */
+export function saveItemWithPrice(body, id, userId) {
+  return tx(() => {
+    const before = id ? getItem(id) : null;
+    const v = normalizeItem(body);
+    const merged = { ...(before || {}), ...v };
+    checkRequired(merged, body, !id, before?.approved_price != null);
+    const price = blank(body.price) ? null : parsePrice(body.price);
+    const item = saveItem(v, id);
+    if (price !== null && price !== item.approved_price) {
+      approveNow(item.id, price, todayIso(), id ? '품목 수정 화면에서 입력' : '품목 등록 화면에서 입력', userId);
+    }
+    return getItem(item.id);
+  });
+}
+
+function approveNow(itemId, price, effectiveFrom, note, userId) {
+  run("UPDATE price_versions SET status = 'rejected', decided_by = ?, decided_at = datetime('now','localtime'), decision_note = '새 가격 등록으로 대체' WHERE item_id = ? AND status = 'pending'", userId, itemId);
+  run("UPDATE price_versions SET status = 'superseded' WHERE item_id = ? AND status = 'approved'", itemId);
+  run(
+    "INSERT INTO price_versions(item_id, price, effective_from, status, note, requested_by, decided_by, decided_at, decision_note) VALUES (?,?,?,'approved',?,?,?,datetime('now','localtime'),'등록과 동시에 승인')",
+    itemId, price, effectiveFrom, note || null, userId, userId,
+  );
+}
+
+export function saveItem(body, id) {
+  const v = normalizeItem(body);
   if (!id) {
     if (!['PRODUCT', 'SERVICE'].includes(v.domain)) throw new HttpError(400, '업무 영역을 선택하세요.');
     if (!v.category || !v.name) throw new HttpError(400, '분류와 품목명을 입력하세요.');
@@ -56,12 +139,17 @@ export function saveItem(body, id) {
   return getItem(id);
 }
 
-export function requestPrice(itemId, { price, effectiveFrom, note }, userId) {
+/** 가격 등록. approve=true 이면(승인권자·관리자) 등록과 동시에 승인, 아니면 승인 대기 */
+export function requestPrice(itemId, { price, effectiveFrom, note, approve }, userId) {
   const item = one('SELECT * FROM price_items WHERE id = ?', itemId);
   if (!item) throw new HttpError(404, '품목을 찾을 수 없습니다.');
   const p = toNumber(price);
   if (!(p >= 0) || price === '' || price === null || price === undefined) throw new HttpError(400, '가격을 입력하세요.');
   return tx(() => {
+    if (approve === true) {
+      approveNow(itemId, Math.round(p), effectiveFrom || todayIso(), note, userId);
+      return getItem(itemId);
+    }
     // 같은 품목의 기존 승인 대기 건은 새 요청으로 대체(반려 처리)
     run("UPDATE price_versions SET status = 'rejected', decided_by = ?, decided_at = datetime('now','localtime'), decision_note = '새 가격 등록으로 대체' WHERE item_id = ? AND status = 'pending'", userId, itemId);
     run("INSERT INTO price_versions(item_id, price, effective_from, status, note, requested_by) VALUES (?,?,?,'pending',?,?)", itemId, Math.round(p), effectiveFrom || todayIso(), note || null, userId);

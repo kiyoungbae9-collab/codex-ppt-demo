@@ -6,6 +6,15 @@ import { PriceTag, priceOf } from '../components/ItemPicker.jsx';
 import { ItemForm, PriceDetail } from './Prices.jsx';
 import { DOC_TYPES, PRODUCT_PRICE_CATEGORIES } from '@shared/constants.js';
 
+const specRows = (item) => {
+  try {
+    const a = JSON.parse(item.spec_details || '[]');
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+};
+
 function ItemDocs({ item, onChanged }) {
   const toast = useToast();
   const ref = useRef(null);
@@ -69,7 +78,7 @@ export default function Catalog() {
     return (
       <tr key={i.id} className={i.active ? '' : 'muted'}>
         <td className="small">{PRODUCT_PRICE_CATEGORIES[i.category]}</td>
-        <td><b>{i.name}</b> <span className="muted small">{i.code}</span></td>
+        <td><b>{i.name}</b> <span className="muted small">{i.code}</span>{i.specification && <div className="muted small">{i.specification}</div>}</td>
         <td className="small">{i.spec}</td>
         <td className="num">{won(p.unitPrice)} <PriceTag source={p.priceSource} /></td>
         <td>
@@ -104,12 +113,21 @@ export default function Catalog() {
               <div className="grid2">
                 <dl className="dl">
                   <dt>품목코드</dt><dd>{current.code}</dd>
-                  <dt>규격</dt><dd>{current.spec}</dd>
+                  <dt>규격</dt><dd>{current.specification || <span className="tag red">미입력</span>}</dd>
+                  <dt>단위</dt><dd>{current.spec || '-'}</dd>
                   <dt>설명</dt><dd>{current.description || '-'}</dd>
-                  <dt>공식 단가</dt><dd>{current.approved_price != null ? `${won(current.approved_price)}원` : <span className="tag red">미등록</span>} {current.pending_price != null && <span className="tag amber">승인 대기 {won(current.pending_price)}원</span>}</dd>
+                  <dt>표준견적가</dt><dd>{current.approved_price != null ? `${won(current.approved_price)}원` : <span className="tag red">미등록</span>} {current.pending_price != null && <span className="tag amber">승인 대기 {won(current.pending_price)}원</span>}</dd>
+                  <dt>기본 납기</dt><dd>{current.lead_time || '-'}</dd>
+                  <dt>무상 보증</dt><dd>{current.warranty_months != null ? `${current.warranty_months}개월` : '-'}</dd>
                   <dt>웹 링크</dt><dd>{current.web_url ? <a href={current.web_url} target="_blank" rel="noreferrer">{current.web_url}</a> : '-'}</dd>
                 </dl>
                 <div>
+                  <h4 style={{ marginBottom: 6 }}>상세 사양</h4>
+                  {specRows(current).length ? (
+                    <table className="spec-tbl" data-testid="spec-table" style={{ marginBottom: 12 }}>
+                      <tbody>{specRows(current).map((r, i) => <tr key={i}><th>{r.label}</th><td>{r.value}</td></tr>)}</tbody>
+                    </table>
+                  ) : <div className="muted small" style={{ marginBottom: 12 }}>없음</div>}
                   <h4 style={{ marginBottom: 6 }}>기본 특이사항 (견적에 자동 반영)</h4>
                   {(current.default_notes || '').split('\n').filter(Boolean).map((n, i) => <div className="auto-note" key={i} style={{ marginBottom: 4 }}>{i + 1}. {n}</div>)}
                   {!current.default_notes && <div className="muted small">없음</div>}
@@ -118,7 +136,7 @@ export default function Catalog() {
             </Card>
             <Card title="구성 품목 (옵션·부속품·설치시운전)" right={canManage && <button className="btn sm" onClick={() => setEdit({ category: 'option', parent_id: current.id })}><Icon name="plus" size={14} />구성 품목 추가</button>}>
               <table className="tbl">
-                <thead><tr><th style={{ width: 90 }}>분류</th><th>품목</th><th style={{ width: 70 }}>규격</th><th className="num" style={{ width: 160 }}>단가</th><th style={{ width: 80 }} /></tr></thead>
+                <thead><tr><th style={{ width: 90 }}>분류</th><th>품목 / 규격</th><th style={{ width: 70 }}>단위</th><th className="num" style={{ width: 160 }}>단가</th><th style={{ width: 80 }} /></tr></thead>
                 <tbody>
                   {children.map(row)}
                   {!children.length && <tr><td colSpan={5} className="c muted" style={{ padding: 16 }}>구성 품목이 없습니다.</td></tr>}
@@ -132,7 +150,7 @@ export default function Catalog() {
           </div>
         ) : <Card><Empty>제품을 선택하세요.</Empty></Card>}
       </div>
-      {edit && <ItemForm domain="PRODUCT" row={edit.id ? edit : null} items={all} onClose={() => setEdit(null)} onSaved={(r) => { setEdit(null); items.reload(); if (r.category === 'product') setSel(r.id); }} />}
+      {edit && <ItemForm domain="PRODUCT" row={edit.id ? edit : null} initial={edit.id ? undefined : edit} items={all} onClose={() => setEdit(null)} onSaved={(r) => { setEdit(null); items.reload(); if (r.category === 'product') setSel(r.id); }} />}
       {price && <PriceDetail itemId={price} onClose={() => setPrice(null)} onChanged={items.reload} />}
     </div>
   );

@@ -114,6 +114,12 @@ h1, h2, h3, h4 { margin: 0; }
 .form label { font-size: 13px; color: #2b3832; font-weight: 500; }
 .form .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) 52px minmax(0, 1fr); gap: 8px; align-items: center; }
 .form .pair label { text-align: right; }
+.spec-rows { display: grid; gap: 6px; }
+.spec-row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto; gap: 6px; align-items: center; }
+.spec-rows > .btn { justify-self: start; }
+.spec-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.spec-tbl th, .spec-tbl td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+.spec-tbl th { width: 34%; color: #4a5a52; font-weight: 500; background: #f7faf8; }
 .inp, select.inp, textarea.inp { width: 100%; border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 10px; background: #fff; outline: none; min-width: 0; }
 .inp:focus { border-color: var(--green-2); box-shadow: 0 0 0 3px rgba(47, 154, 73, 0.14); }
 .inp[readonly], .inp:disabled { background: #f6f8f7; color: #44524b; }

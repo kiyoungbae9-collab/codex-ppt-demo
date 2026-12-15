@@ -24,7 +24,7 @@ const CHILD = {
   equipment: {
     label: '장비',
     cols: [['model', '모델명'], ['serial_no', '제조번호'], ['site_name', '사업장'], ['install_date', '설치일'], ['warranty_end', '보증 만료'], ['status', '상태']],
-    fields: [['model', '모델명', 'text', true], ['serial_no', '제조번호'], ['site_id', '설치 사업장', 'site'], ['install_date', '설치일', 'date'], ['warranty_months', '보증기간(개월)', 'number'], ['warranty_end', '보증 만료일 (비우면 자동 계산)', 'date'], ['status', '상태'], ['memo', '메모', 'textarea']],
+    fields: [['item_id', '제품', 'product'], ['model', '모델명', 'text', true], ['serial_no', '제조번호'], ['site_id', '설치 사업장', 'site'], ['install_date', '설치일', 'date'], ['warranty_months', '보증기간(개월)', 'number'], ['warranty_end', '보증 만료일 (비우면 자동 계산)', 'date'], ['status', '상태'], ['memo', '메모', 'textarea']],
   },
 };
 
@@ -32,6 +32,12 @@ function ChildForm({ kind, row, customer, onClose, onSaved }) {
   const toast = useToast();
   const def = CHILD[kind];
   const [f, setF] = useState(() => ({ ...(row || {}), ...(kind === 'equipment' && !row ? { warranty_months: 12, status: '가동' } : {}), ...(kind === 'projects' && !row ? { business_type: 'PRODUCT', status: '진행' } : {}) }));
+  const products = useLoad(() => (kind === 'equipment' ? api.get('/api/items?domain=PRODUCT&category=product') : Promise.resolve([])), [kind]);
+  // 제품을 고르면 모델명(비어 있을 때)과 그 제품의 무상 보증기간을 채운다
+  const pickProduct = (id) => {
+    const it = (products.data || []).find((p) => p.id === id);
+    setF({ ...f, item_id: id || null, ...(it && !f.model ? { model: it.name } : {}), ...(it?.warranty_months != null ? { warranty_months: it.warranty_months, warranty_end: '' } : {}) });
+  };
   const save = async () => {
     try {
       const body = { ...f };
@@ -51,6 +57,7 @@ function ChildForm({ kind, row, customer, onClose, onSaved }) {
     else if (type === 'check') el = <label className="row"><input type="checkbox" checked={Boolean(f[k])} onChange={(e) => on(e.target.checked)} /> 예</label>;
     else if (type === 'region') el = <select className="inp" value={v} onChange={(e) => on(e.target.value)}><option value="">선택</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select>;
     else if (type === 'btype') el = <select className="inp" value={v} onChange={(e) => on(e.target.value)}><option value="PRODUCT">제품 도입</option><option value="SERVICE">AS 기술지원</option></select>;
+    else if (type === 'product') el = <select className="inp" value={v} onChange={(e) => pickProduct(e.target.value ? Number(e.target.value) : null)}><option value="">선택 안 함</option>{(products.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.warranty_months != null ? ` (보증 ${p.warranty_months}개월)` : ''}</option>)}</select>;
     else if (type === 'site') el = <select className="inp" value={v} onChange={(e) => on(e.target.value ? Number(e.target.value) : '')}><option value="">선택</option>{customer.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>;
     else el = <input className="inp" type={type} value={v} onChange={(e) => on(e.target.value)} />;
     return [<label key={`l${k}`} className={req ? 'req' : ''}>{label}</label>, <div key={`i${k}`}>{el}</div>];

@@ -11,7 +11,20 @@ export function openDb(file = DB_PATH) {
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(fs.readFileSync(path.join(ROOT, 'server', 'schema.sql'), 'utf8'));
+  migrate();
   return db;
+}
+
+// 이전 버전 DB 에 새 칸을 더한다 (CREATE TABLE IF NOT EXISTS 는 있는 표를 바꾸지 않으므로)
+const ADDED_COLUMNS = {
+  price_items: [['specification', 'TEXT'], ['spec_details', 'TEXT'], ['lead_time', 'TEXT'], ['warranty_months', 'INTEGER']],
+};
+
+function migrate() {
+  for (const [table, cols] of Object.entries(ADDED_COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
 }
 
 export function getDb() {

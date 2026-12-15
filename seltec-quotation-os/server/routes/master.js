@@ -3,7 +3,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { all, one, run, tx } from '../db.js';
 import { HttpError, requireRole } from '../auth.js';
-import { decidePrice, getItem, listItems, pendingPrices, requestPrice, saveItem } from '../catalog.js';
+import { decidePrice, getItem, listItems, pendingPrices, requestPrice, saveItemWithPrice } from '../catalog.js';
 import { absolutePath, decodeUploadName, fileRecord, storeFile } from '../storage.js';
 import { nextReceiptNo } from '../quotes.js';
 import { DOC_TYPES, AS_TICKET_STATUS, SERVICE_TYPES } from '../../shared/constants.js';
@@ -211,8 +211,8 @@ r.put('/as-tickets/:id', (req, res) => {
 // ── 표준가격 / 품목 ─────────────────────────────────────
 r.get('/items', (req, res) => res.json(listItems(req.query)));
 r.get('/items/:id', (req, res) => res.json(getItem(Number(req.params.id))));
-r.post('/items', requireRole('manager'), (req, res) => res.json(saveItem(req.body)));
-r.put('/items/:id', requireRole('manager'), (req, res) => res.json(saveItem(req.body, Number(req.params.id))));
+r.post('/items', requireRole('manager'), (req, res) => res.json(saveItemWithPrice(req.body || {}, null, req.user.id)));
+r.put('/items/:id', requireRole('manager'), (req, res) => res.json(saveItemWithPrice(req.body || {}, Number(req.params.id), req.user.id)));
 r.post('/items/:id/prices', requireRole('manager'), (req, res) => res.json(requestPrice(Number(req.params.id), req.body, req.user.id)));
 r.get('/prices/pending', (req, res) => res.json(pendingPrices(req.query.domain)));
 r.post('/prices/:id/approve', requireRole('manager'), (req, res) => res.json(decidePrice(Number(req.params.id), true, req.body?.note, req.user.id)));

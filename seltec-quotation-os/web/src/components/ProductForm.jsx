@@ -115,15 +115,19 @@ function ItemsTable({ ctx }) {
       ? catalog.filter((c) => c.parent_id === item.id && c.category === 'install').map((c) => ({ id: uid(), kind: 'install', itemId: c.id, name: c.name, spec: c.spec || '식', qty: 1, note: '', ...priceOf(c) }))
       : [];
     const g = { id: uid(), itemId: item?.id || null, name: item?.name || '', spec: item?.spec || 'SET', qty: 1, note: item?.description || '', children, ...p };
+    // 첫 제품이거나 납기 칸이 비어 있으면 그 제품의 기본 납기를 넣는다
+    const setsDelivery = Boolean(item?.lead_time) && (!groups.length || !String(data.header?.delivery || '').trim());
     update((d) => {
       const notes = [...(d.notes || []).filter(Boolean)];
       for (const n of String(item?.default_notes || '').split('\n').map((s) => s.trim()).filter(Boolean)) if (!notes.includes(n)) notes.push(n);
       const auto = item ? docs.filter((x) => x.item_id === item.id && ['brochure', 'spec'].includes(x.doc_type)).map((x) => x.id) : [];
-      return { ...d, groups: [...d.groups, g], notes, attachments: [...new Set([...(d.attachments || []), ...auto])] };
+      const header = setsDelivery ? { ...d.header, delivery: item.lead_time } : d.header;
+      return { ...d, header, groups: [...d.groups, g], notes, attachments: [...new Set([...(d.attachments || []), ...auto])] };
     });
     setSel([g.id]);
     setPicker(null);
-    if (item && (item.default_notes || docs.some((x) => x.item_id === item.id))) toast(`${item.name}: 기본 특이사항·브로셔/기술사양서를 자동 반영했습니다.`, 'ok');
+    const applied = [item?.default_notes || docs.some((x) => x.item_id === item?.id) ? '기본 특이사항·브로셔/기술사양서' : '', setsDelivery ? `납기(${item.lead_time})` : ''].filter(Boolean);
+    if (item && applied.length) toast(`${item.name}: ${applied.join(', ')}를 자동 반영했습니다.`, 'ok');
   };
 
   const targetGroup = () => groups.find((g) => sel.includes(g.id) || g.children.some((c) => sel.includes(c.id))) || groups[groups.length - 1];
