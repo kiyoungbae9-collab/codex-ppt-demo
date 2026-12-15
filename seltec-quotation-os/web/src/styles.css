@@ -276,6 +276,12 @@ table.items tr.cat td { background: #f7f9f8; font-weight: 700; color: #26453a; }
 .login { min-height: 100%; display: grid; place-items: center; background: linear-gradient(160deg, #1e3b34, #2d5a4c); }
 .login .box { width: 380px; background: #fff; border-radius: 12px; padding: 28px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
 .login img { height: 40px; width: auto; display: block; }
+.login-keep { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.login-keep input { margin: 3px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--green); }
+@media (max-width: 760px) {
+  .login { min-height: 100vh; min-height: 100dvh; padding: 20px 16px; box-sizing: border-box; }
+  .login .box { width: 100%; max-width: 380px; box-sizing: border-box; padding: 24px 20px; }
+}
 .chart text { font-family: inherit; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }

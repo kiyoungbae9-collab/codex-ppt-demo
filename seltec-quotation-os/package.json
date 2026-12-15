@@ -11,7 +11,8 @@
     "build": "vite build --config web/vite.config.js",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"tests/*.test.js\"",
-    "e2e": "node --disable-warning=ExperimentalWarning scripts/e2e.js"
+    "e2e": "node --disable-warning=ExperimentalWarning scripts/e2e.js",
+    "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

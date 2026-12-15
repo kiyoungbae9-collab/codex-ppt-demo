@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { all, one, run } from '../db.js';
-import { clearSessionCookie, fileTokenFor, HttpError, login, logout, publicUser, requireAuth, requireRole, setSessionCookie } from '../auth.js';
+import { clearSessionCookie, endSessions, fileTokenFor, HttpError, login, logout, publicUser, requireAuth, requireRole, setSessionCookie } from '../auth.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { getSetting, hasSecret, setSetting } from '../settings.js';
 import { decodeUploadName, storeFile } from '../storage.js';
@@ -13,8 +13,8 @@ const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 r.post('/auth/login', (req, res) => {
-  const { token, user } = login(req.body?.username, req.body?.password);
-  setSessionCookie(res, token);
+  const { token, maxAge, user } = login(req.body?.username, req.body?.password, { remember: req.body?.remember === true });
+  setSessionCookie(res, token, maxAge);
   res.json({ user, fileToken: fileTokenFor(user) });
 });
 
@@ -32,6 +32,7 @@ r.post('/auth/password', requireAuth, (req, res) => {
   if (!verifyPassword(current, u.password_hash)) throw new HttpError(400, '현재 비밀번호가 올바르지 않습니다.');
   if (!next || String(next).length < 8) throw new HttpError(400, '새 비밀번호는 8자 이상이어야 합니다.');
   run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hashPassword(next), u.id);
+  endSessions(u.id, req.sessionToken); // 다른 기기(잃어버린 핸드폰 등)의 로그인은 끊고, 지금 기기는 유지
   res.json({ ok: true });
 });
 
@@ -125,8 +126,11 @@ r.put('/users/:id', requireRole('admin'), (req, res) => {
     'UPDATE users SET name = ?, email = ?, phone = ?, dept = ?, role = ?, active = ? WHERE id = ?',
     b.name ?? u.name, b.email ?? u.email, b.phone ?? u.phone, b.dept ?? u.dept, b.role ?? u.role, b.active === undefined ? u.active : b.active ? 1 : 0, u.id,
   );
-  if (b.password) run('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', hashPassword(b.password), u.id);
-  if (b.active === false) run('DELETE FROM sessions WHERE user_id = ?', u.id);
+  if (b.password) {
+    run('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', hashPassword(b.password), u.id);
+    endSessions(u.id, u.id === req.user.id ? req.sessionToken : null);
+  }
+  if (b.active === false) endSessions(u.id);
   res.json(all('SELECT * FROM users ORDER BY id').map(publicUser));
 });
 

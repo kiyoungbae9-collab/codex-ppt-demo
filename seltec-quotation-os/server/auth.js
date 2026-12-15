@@ -1,4 +1,4 @@
-import { SESSION_HOURS } from './config.js';
+import { REMEMBER_DAYS, SESSION_HOURS } from './config.js';
 import { one, run } from './db.js';
 import { randomToken, signFileToken, verifyFileToken, verifyPassword } from './security.js';
 
@@ -21,13 +21,22 @@ function parseCookies(header) {
   return out;
 }
 
-export function login(username, password) {
+/** 로그인 유지 시간(초): 기본 SESSION_HOURS, '로그인 상태 유지'면 REMEMBER_DAYS */
+export const sessionSeconds = (remember) => Math.round(remember ? REMEMBER_DAYS * 86400 : SESSION_HOURS * 3600);
+
+export function login(username, password, { remember = false } = {}) {
   const user = one('SELECT * FROM users WHERE username = ? AND active = 1', String(username || '').trim());
   if (!user || !verifyPassword(password, user.password_hash)) throw new HttpError(401, '아이디 또는 비밀번호가 올바르지 않습니다.');
   const token = randomToken();
-  run("INSERT INTO sessions(token, user_id, expires_at) VALUES (?, ?, datetime('now','localtime', ?))", token, user.id, `+${SESSION_HOURS} hours`);
+  const maxAge = sessionSeconds(remember);
+  run("INSERT INTO sessions(token, user_id, expires_at) VALUES (?, ?, datetime('now','localtime', ?))", token, user.id, `+${maxAge} seconds`);
   run("DELETE FROM sessions WHERE expires_at < datetime('now','localtime')");
-  return { token, user: publicUser(user) };
+  return { token, maxAge, user: publicUser(user) };
+}
+
+/** 비밀번호를 바꾸면 그 사람의 다른 기기 로그인(로그인 유지 포함)을 모두 끊는다. keepToken 은 지금 쓰는 기기. */
+export function endSessions(userId, keepToken = null) {
+  run('DELETE FROM sessions WHERE user_id = ? AND token IS NOT ?', userId, keepToken);
 }
 
 export function logout(token) {
@@ -77,8 +86,8 @@ export function requireRole(role) {
 
 export const canApprove = (user) => (RANK[user?.role] || 0) >= RANK.manager;
 
-export function setSessionCookie(res, token) {
-  res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_HOURS * 3600}`);
+export function setSessionCookie(res, token, maxAge = sessionSeconds(false)) {
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`);
 }
 
 export function clearSessionCookie(res) {

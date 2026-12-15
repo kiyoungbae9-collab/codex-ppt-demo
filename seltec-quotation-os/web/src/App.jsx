@@ -175,7 +175,7 @@ function PasswordModal({ onClose, forced }) {
     if (f.next !== f.next2) return setErr('새 비밀번호가 일치하지 않습니다.');
     try {
       await api.post('/api/auth/password', { current: f.current, next: f.next });
-      toast('비밀번호를 변경했습니다.', 'ok');
+      toast('비밀번호를 변경했습니다. 다른 기기의 로그인은 끊겼습니다.', 'ok');
       onClose(true);
     } catch (e) {
       setErr(e.message);

@@ -13,3 +13,5 @@ export const WEB_DIST = path.join(ROOT, 'web', 'dist');
 export const PORT = Number(process.env.PORT || 8080);
 export const HOST = process.env.HOST || '0.0.0.0';
 export const SESSION_HOURS = Number(process.env.SESSION_HOURS || 12);
+// 로그인 화면에서 '로그인 상태 유지'를 고르면: 로그아웃하거나 비밀번호를 바꿀 때까지(최대 이 날짜 수) 유지
+export const REMEMBER_DAYS = Number(process.env.REMEMBER_DAYS || 365);
