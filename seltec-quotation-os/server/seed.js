@@ -10,12 +10,14 @@ export const INITIAL_ADMIN = { username: 'admin', password: 'seltec1234!' };
 function item(domain, category, code, name, spec, extra = {}) {
   const found = one('SELECT id FROM price_items WHERE domain = ? AND code = ?', domain, code);
   if (found) return found.id;
-  return run(
-    `INSERT INTO price_items(domain, category, code, name, spec, parent_id, region, equipment_model, description, default_notes, web_url, sort)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    domain, category, code, name, spec, extra.parentId ?? null, extra.region ?? null, extra.equipmentModel ?? null,
+  const id = run(
+    `INSERT INTO price_items(domain, category, code, name, spec, region, equipment_model, description, default_notes, web_url, sort)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    domain, category, code, name, spec, extra.region ?? null, extra.equipmentModel ?? null,
     extra.description ?? null, extra.defaultNotes ?? null, extra.webUrl ?? null, extra.sort ?? 0,
   ).id;
+  for (const pid of extra.productIds || []) run('INSERT OR IGNORE INTO item_products(item_id, product_id) VALUES (?,?)', id, pid);
+  return id;
 }
 
 function pendingPrice(itemId, price, note, userId) {
@@ -44,9 +46,9 @@ export function seedBase() {
       sort: 1,
     });
     const cfs = item('PRODUCT', 'product', 'CLEANFIT-FS', 'CLEANFIT-FS', 'SET', { description: '', defaultNotes: commonNotes, webUrl: 'https://www.selteceng.com', sort: 2 });
-    const valve = item('PRODUCT', 'option', 'SMP-VALVE-S', '자동정수위 밸브(소형)', 'SET', { parentId: smp, sort: 1 });
-    const instSmp = item('PRODUCT', 'install', 'SMP-INSTALL', '설치시운전', '식', { parentId: smp, sort: 9 });
-    const instCfs = item('PRODUCT', 'install', 'CFS-INSTALL', '설치시운전', '식', { parentId: cfs, sort: 9 });
+    const valve = item('PRODUCT', 'option', 'SMP-VALVE-S', '자동정수위 밸브(소형)', 'SET', { productIds: [smp], sort: 1 });
+    const instSmp = item('PRODUCT', 'install', 'SMP-INSTALL', '설치시운전', '식', { productIds: [smp], sort: 9 });
+    const instCfs = item('PRODUCT', 'install', 'CFS-INSTALL', '설치시운전', '식', { productIds: [cfs], sort: 9 });
     item('PRODUCT', 'freight', 'FREIGHT', '운송비', '식', { sort: 99 });
     pendingPrice(smp, 18500000, note, uid);
     pendingPrice(valve, 55000, note, uid);

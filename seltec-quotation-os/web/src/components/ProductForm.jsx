@@ -100,6 +100,7 @@ function ItemsTable({ ctx }) {
   const [sel, setSel] = useState([]);
   const [collapsed, setCollapsed] = useState({});
   const [picker, setPicker] = useState(null); // 'product' | 'child'
+  const [showAllChildren, setShowAllChildren] = useState(false);
   const groups = data.groups || [];
   const allIds = groups.flatMap((g) => [g.id, ...(g.children || []).map((c) => c.id)]);
 
@@ -112,7 +113,7 @@ function ItemsTable({ ctx }) {
   const addProduct = (item) => {
     const p = item ? priceOf(item) : { unitPrice: 0, priceSource: 'manual' };
     const children = item
-      ? catalog.filter((c) => c.parent_id === item.id && c.category === 'install').map((c) => ({ id: uid(), kind: 'install', itemId: c.id, name: c.name, spec: c.spec || '식', qty: 1, note: '', ...priceOf(c) }))
+      ? catalog.filter((c) => c.product_ids?.includes(item.id) && c.category === 'install').map((c) => ({ id: uid(), kind: 'install', itemId: c.id, name: c.name, spec: c.spec || '식', qty: 1, note: '', ...priceOf(c) }))
       : [];
     const g = { id: uid(), itemId: item?.id || null, name: item?.name || '', spec: item?.spec || 'SET', qty: 1, note: item?.description || '', children, ...p };
     // 첫 제품이거나 납기 칸이 비어 있으면 그 제품의 기본 납기를 넣는다
@@ -138,9 +139,16 @@ function ItemsTable({ ctx }) {
     const line = item
       ? { id: uid(), kind: { install: 'install', freight: 'freight', part: 'part' }[item.category] || 'option', itemId: item.id, name: item.name, spec: item.spec || '', qty: 1, note: '', ...priceOf(item) }
       : { id: uid(), kind, itemId: null, name: kind === 'discount' ? '할인' : kind === 'custom' ? '맞춤 제작 사양' : '', spec: kind === 'discount' ? '' : '식', qty: 1, unitPrice: 0, note: '', priceSource: 'manual' };
-    update((d) => ({ ...d, groups: d.groups.map((x) => (x.id === g.id ? { ...x, children: [...x.children, line] } : x)) }));
+    // 옵션·부속품의 기본 특이사항도 특이사항에 더한다
+    const newNotes = String(item?.default_notes || '').split('\n').map((x) => x.trim()).filter(Boolean).filter((n) => !(data.notes || []).includes(n));
+    update((d) => ({
+      ...d,
+      groups: d.groups.map((x) => (x.id === g.id ? { ...x, children: [...x.children, line] } : x)),
+      notes: newNotes.length ? [...(d.notes || []).filter(Boolean), ...newNotes] : d.notes,
+    }));
     setSel([line.id]);
     setPicker(null);
+    if (newNotes.length) toast(`${item.name}: 기본 특이사항 ${newNotes.length}줄을 자동 반영했습니다.`, 'ok');
   };
 
   const dup = () =>
@@ -182,7 +190,15 @@ function ItemsTable({ ctx }) {
 
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const g0 = targetGroup();
-  const childItems = useMemo(() => catalog.filter((i) => i.category !== 'product' && (!i.parent_id || i.parent_id === g0?.itemId)), [catalog, g0]);
+  // 옵션·부속품: 이 제품에 연결된 것 → 공통 → (모두 보기) 다른 제품용 순서
+  const childItems = useMemo(() => {
+    const rank = (i) => (i.product_ids?.includes(g0?.itemId) ? 0 : !i.product_ids?.length ? 1 : 2);
+    return catalog
+      .filter((i) => i.category !== 'product' && (showAllChildren || rank(i) < 2))
+      .map((i, n) => [rank(i), n, i])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      .map((x) => x[2]);
+  }, [catalog, g0, showAllChildren]);
 
   const cell = (line, field, opts = {}) =>
     readOnly ? (
@@ -292,6 +308,7 @@ function ItemsTable({ ctx }) {
       {picker === 'child' && (
         <ItemPicker title={`옵션/부품 추가 → ${g0?.name || ''}`} items={childItems} categories={['option', 'part', 'install', 'freight']} onPick={(i) => addChild(i)} onClose={() => setPicker(null)}
           extra={<>
+            <label className="chk small" title="다른 제품용으로 등록된 옵션·부속품도 보여 줍니다"><input type="checkbox" checked={showAllChildren} onChange={(e) => setShowAllChildren(e.target.checked)} data-testid="show-all-children" /> 다른 제품용도 보기</label>
             <button className="btn" onClick={() => addChild(null, 'custom')}>맞춤 제작 항목</button>
             <button className="btn" onClick={() => addChild(null, 'freight')}>운송비 직접 입력</button>
             <button className="btn" onClick={() => addChild(null, 'discount')}>할인 금액</button>

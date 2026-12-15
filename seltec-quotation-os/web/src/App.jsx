@@ -8,6 +8,7 @@ import QuoteEditor from './pages/QuoteEditor.jsx';
 import QuoteList from './pages/QuoteList.jsx';
 import Customers from './pages/Customers.jsx';
 import Catalog from './pages/Catalog.jsx';
+import Options from './pages/Options.jsx';
 import Prices from './pages/Prices.jsx';
 import Documents from './pages/Documents.jsx';
 import Negotiations from './pages/Negotiations.jsx';
@@ -27,6 +28,7 @@ const NAV = {
     { path: '/product/quotes', label: '견적서 관리', icon: 'files' },
     { path: '/customers', label: '고객사 관리', icon: 'users' },
     { path: '/product/items', label: '제품 관리', icon: 'box' },
+    { path: '/product/options', label: '옵션·부속품 관리', icon: 'layers' },
     { path: '/product/prices', label: '표준가격 관리', icon: 'tag' },
     { path: '/product/documents', label: '브로셔/기술자료', icon: 'book' },
     { path: '/product/negotiations', label: '협상 및 계약 관리', icon: 'handshake' },
@@ -55,6 +57,7 @@ const MODE_EQUIV = {
   '/product/prices': '/service/prices', '/service/prices': '/product/prices',
   '/product/documents': '/service/documents', '/service/documents': '/product/documents',
   '/product/items': '/service/equipment', '/service/equipment': '/product/items',
+  '/product/options': '/service/prices',
   '/product/negotiations': '/service/tickets', '/service/tickets': '/product/negotiations',
 };
 
@@ -68,6 +71,7 @@ function resolve(path, query) {
     ['/service/quotes', () => <QuoteList key="S" type="SERVICE" />],
     ['/customers', () => <Customers query={query} />],
     ['/product/items', () => <Catalog />],
+    ['/product/options', () => <Options query={query} />],
     ['/product/prices', () => <Prices key="P" domain="PRODUCT" />],
     ['/service/prices', () => <Prices key="S" domain="SERVICE" />],
     ['/product/documents', () => <Documents key="P" domain="PRODUCT" />],

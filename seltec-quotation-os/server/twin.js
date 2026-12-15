@@ -81,6 +81,9 @@ export function buildTwin() {
   const ticketById = new Map(tickets.map((t) => [t.id, t]));
   const items = all('SELECT * FROM price_items ORDER BY domain, sort, id');
   const itemById = new Map(items.map((i) => [i.id, i]));
+  const itemLinks = all('SELECT item_id, product_id FROM item_products');
+  const productsOf = (i) => itemLinks.filter((l) => l.item_id === i.id).map((l) => itemById.get(l.product_id)).filter(Boolean);
+  const linkedTo = (p) => itemLinks.filter((l) => l.product_id === p.id).map((l) => itemById.get(l.item_id)).filter(Boolean);
   const quotes = all(
     `SELECT q.*, v.label AS latest_label, v.total_amount AS latest_total, v.status AS latest_status
      FROM quotes q LEFT JOIN quote_versions v ON v.id = (SELECT id FROM quote_versions WHERE quote_id = q.id ORDER BY version_no DESC LIMIT 1)
@@ -219,16 +222,17 @@ export function buildTwin() {
   const catLabel = (i) => (i.domain === 'SERVICE' ? SERVICE_PRICE_CATEGORIES : PRODUCT_PRICE_CATEGORIES)[i.category] || i.category;
   for (const i of items) {
     const f = PATHS.item(i);
-    const parent = itemById.get(i.parent_id);
+    const linkable = i.domain === 'PRODUCT' && i.category !== 'product';
+    const products = productsOf(i);
     let md = front({
       type: 'price_item', id: i.id, domain: i.domain, code: i.code, name: i.name, category: i.category,
       state: active(i.active), approved_price: approvedPrice.get(i.id), updated_at: i.updated_at,
     });
     md += `# 품목 ${i.name} (${i.code})${i.active ? '' : ' (보관)'}\n\n`;
     md += fields([
-      ['업무', BUSINESS_TYPES[i.domain]?.label], ['분류', catLabel(i)], ['규격', i.specification], ['단위', i.spec],
+      ['업무', BUSINESS_TYPES[i.domain]?.label], ['분류', catLabel(i)], ['세부 분류', i.group_name], ['규격', i.specification], ['단위', i.spec],
       ['기본 납기', i.lead_time], ['무상 보증기간', blank(i.warranty_months) ? '' : `${i.warranty_months}개월`],
-      ['상위 제품', parent ? link(f, PATHS.item(parent), parent.name) : ''],
+      ['적용 제품', !linkable ? '' : products.length ? products.map((p) => link(f, PATHS.item(p), p.name)).join(', ') : '모든 제품 공통'],
       ['지역', i.region], ['장비 모델', i.equipment_model],
       ['공식 단가(승인)', approvedPrice.has(i.id) ? won(approvedPrice.get(i.id)) : '승인된 가격 없음'],
       ['웹 주소', i.web_url], ['등록', i.created_at], ['최종 수정', i.updated_at],
@@ -241,9 +245,9 @@ export function buildTwin() {
     }
     if (specRows.length) md += `\n## 상세 사양\n\n${table(['항목', '값'], specRows.map((r) => [r.label, r.value]))}`;
     md += section('설명', i.description) + section('기본 특이사항', i.default_notes);
-    const children = items.filter((x) => x.parent_id === i.id);
+    const children = i.category === 'product' ? linkedTo(i) : [];
     if (children.length) {
-      md += `\n## 구성 품목\n\n${table(['분류', '품목', '규격', '단위', '공식 단가'], children.map((x) => [catLabel(x), link(f, PATHS.item(x), x.name), x.specification, x.spec, won(approvedPrice.get(x.id))]))}`;
+      md += `\n## 연결된 옵션·부속품\n\n${table(['분류', '세부 분류', '품목', '규격', '단위', '공식 단가'], children.map((x) => [catLabel(x), x.group_name, link(f, PATHS.item(x), x.name), x.specification, x.spec, won(approvedPrice.get(x.id))]))}`;
     }
     const prices = all('SELECT * FROM price_versions WHERE item_id = ? ORDER BY id DESC', i.id);
     md += `\n## 가격 이력\n\n${table(
@@ -379,8 +383,22 @@ const stamp = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
+// 같은 폴더의 git 작업은 한 번에 하나씩 (자동 올리기와 직접 호출이 겹쳐도 충돌하지 않게)
+const gitLocks = new Map();
+function locked(dir, fn) {
+  const prev = gitLocks.get(dir) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  gitLocks.set(dir, next);
+  next.finally(() => gitLocks.get(dir) === next && gitLocks.delete(dir)).catch(() => {});
+  return next;
+}
+
 /** 트윈 폴더가 git 저장소이면 바뀐 내용을 커밋한다. 커밋했으면 true. */
-export async function commitTwin(dir) {
+export function commitTwin(dir) {
+  return locked(dir, () => commitNow(dir));
+}
+
+async function commitNow(dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return false;
   const status = (await git(dir, ['status', '--porcelain', '--untracked-files=all'])).trim();
   if (!status) return false;
@@ -391,7 +409,11 @@ export async function commitTwin(dir) {
 }
 
 /** origin 원격이 있으면 올린다. 원격이 없으면 false. */
-export async function pushTwin(dir) {
+export function pushTwin(dir) {
+  return locked(dir, () => pushNowGit(dir));
+}
+
+async function pushNowGit(dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return false;
   const remotes = (await git(dir, ['remote'])).split('\n').map((s) => s.trim());
   if (!remotes.includes('origin')) return false;

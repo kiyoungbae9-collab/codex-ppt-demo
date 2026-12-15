@@ -36,19 +36,40 @@ function SpecRows({ rows, onChange }) {
   );
 }
 
-/** 품목 등록/수정 (제품·AS 공통). initial: 새 품목의 미리 채울 값(분류·상위 제품 등) */
-export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
+/** 적용 제품 체크 목록. 아무것도 고르지 않으면 모든 제품 공통 */
+function ProductChecks({ products, value, onChange }) {
+  const set = new Set(value || []);
+  const toggle = (id) => onChange(set.has(id) ? [...set].filter((x) => x !== id) : [...set, id]);
+  return (
+    <div>
+      <div className="check-list" data-testid="item-products">
+        {products.map((p) => (
+          <label key={p.id} className="row"><input type="checkbox" checked={set.has(p.id)} onChange={() => toggle(p.id)} /> {p.name}{!p.active && <span className="muted small">(미사용)</span>}</label>
+        ))}
+        {!products.length && <span className="muted small">등록된 제품이 없습니다.</span>}
+      </div>
+      <div className="muted small" style={{ marginTop: 4 }}>{set.size ? `${set.size}개 제품에서 쓸 수 있습니다.` : '체크하지 않으면 모든 제품 공통입니다.'}</div>
+    </div>
+  );
+}
+
+/** 품목 등록/수정 (제품·AS 공통). initial: 새 품목의 미리 채울 값(분류·적용 제품 등), categories: 고를 수 있는 분류 */
+export function ItemForm({ domain, row, initial, items, categories, onClose, onSaved }) {
   const toast = useToast();
   const product = domain === 'PRODUCT';
-  const cats = product ? PRODUCT_PRICE_CATEGORIES : SERVICE_PRICE_CATEGORIES;
+  const allCats = product ? PRODUCT_PRICE_CATEGORIES : SERVICE_PRICE_CATEGORIES;
+  const cats = Object.fromEntries(Object.entries(allCats).filter(([k]) => !categories || categories.includes(k) || k === row?.category));
   const [f, setF] = useState(() =>
     row
-      ? { ...row, price: row.approved_price ?? '', specRows: parseSpecs(row.spec_details) }
-      : { domain, category: Object.keys(cats)[0], spec: product ? 'SET' : '', sort: 100, active: 1, price: '', specRows: [], ...initial },
+      ? { ...row, price: row.approved_price ?? '', specRows: parseSpecs(row.spec_details), product_ids: row.product_ids || [] }
+      : { domain, category: Object.keys(cats)[0], spec: product ? 'SET' : '', sort: 100, active: 1, price: '', specRows: [], product_ids: [], ...initial },
   );
   const on = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const isProduct = product && f.category === 'product';
+  const linkable = product && !isProduct;
   const needSpec = product && SPEC_REQUIRED.includes(f.category);
+  const hasSpecTable = needSpec;
+  const groups = [...new Set((items || []).map((i) => i.group_name).filter(Boolean))].sort();
   const priceChanged = row?.approved_price != null && f.price !== '' && Number(f.price) !== row.approved_price;
   const save = async () => {
     const miss = [];
@@ -61,8 +82,9 @@ export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
       const { specRows, ...rest } = f;
       const body = {
         ...rest,
-        parent_id: f.parent_id || null,
-        spec_details: isProduct ? specRows : [],
+        product_ids: linkable ? f.product_ids || [] : [],
+        group_name: linkable ? f.group_name || '' : null,
+        spec_details: hasSpecTable ? specRows : [],
         lead_time: isProduct ? f.lead_time || '' : null,
         warranty_months: isProduct ? f.warranty_months ?? '' : null,
       };
@@ -101,13 +123,15 @@ export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
             {row?.pending_price != null && <div className="small" style={{ marginTop: 4 }}><span className="tag amber">승인 대기 {won(row.pending_price)}원</span></div>}
             {priceChanged && <div className="muted small" style={{ marginTop: 4 }}>저장하면 새 공식 단가로 바뀝니다. 이전 단가는 가격 이력에 남습니다.</div>}
           </div>
-          {product && f.category !== 'product' && (
+          {linkable && (
             <>
-              <label>상위 제품</label>
-              <select className="inp" value={f.parent_id || ''} onChange={(e) => setF({ ...f, parent_id: e.target.value ? Number(e.target.value) : null })}>
-                <option value="">공통 (모든 제품)</option>
-                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <label>세부 분류</label>
+              <div>
+                <input className="inp" list="item-groups" value={f.group_name || ''} onChange={on('group_name')} placeholder="예: 밸브, 센서, 자동화 (새로 입력하면 새 분류)" data-testid="item-group" />
+                <datalist id="item-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+              </div>
+              <label>적용 제품</label>
+              <ProductChecks products={products} value={f.product_ids} onChange={(v) => setF({ ...f, product_ids: v })} />
             </>
           )}
           {isProduct && (
@@ -137,7 +161,7 @@ export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
         <div className="form wide">
           <label>설명</label>
           <textarea className="inp" rows={3} value={f.description || ''} onChange={on('description')} placeholder="견적서 비고 기본값" />
-          {isProduct && (
+          {hasSpecTable && (
             <>
               <label>상세 사양</label>
               <SpecRows rows={f.specRows} onChange={(v) => setF({ ...f, specRows: v })} />
@@ -146,8 +170,8 @@ export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
           {product && (
             <>
               <label>기본 특이사항</label>
-              <textarea className="inp" rows={4} value={f.default_notes || ''} onChange={on('default_notes')} placeholder="한 줄에 하나씩. 이 제품을 견적에 넣으면 특이사항에 자동 반영됩니다." />
-              <label>제품 소개 웹 링크</label>
+              <textarea className="inp" rows={4} value={f.default_notes || ''} onChange={on('default_notes')} placeholder={`한 줄에 하나씩. 이 ${isProduct ? '제품' : '품목'}을 견적에 넣으면 특이사항에 자동 반영됩니다.`} />
+              <label>{isProduct ? '제품 소개 웹 링크' : '웹 링크'}</label>
               <input className="inp" value={f.web_url || ''} onChange={on('web_url')} placeholder="https://" />
             </>
           )}
@@ -155,7 +179,7 @@ export function ItemForm({ domain, row, initial, items, onClose, onSaved }) {
       </div>
       <p className="muted small">
         {product
-          ? '표준견적가는 저장하면 바로 공식 단가로 적용되고 가격 이력에 남습니다(이미 발행된 견적서 금액은 바뀌지 않음). 규격·상세 사양은 기록·참고용이고, 견적서 규격 칸에는 단위가 표시됩니다.'
+          ? `표준견적가는 저장하면 바로 공식 단가로 적용되고 가격 이력에 남습니다(이미 발행된 견적서 금액은 바뀌지 않음). 규격·상세 사양은 기록·참고용이고, 견적서 규격 칸에는 단위가 표시됩니다.${linkable ? ' 적용 제품을 고르면 견적에서 그 제품을 넣었을 때 이 품목이 먼저 보입니다.' : ''}`
           : '표준가격을 넣으면 저장할 때 바로 공식 단가로 적용되고 가격 이력에 남습니다.'}
       </p>
     </Modal>
@@ -199,7 +223,7 @@ export function PriceDetail({ itemId, onClose, onChanged }) {
             <div className="kpi card"><div className="k">공식 단가 (승인)</div><div className="v">{item.approved_price != null ? `${won(item.approved_price)}원` : '미등록'}</div><div className="s">{item.approved_from ? `${item.approved_from}부터 · ${item.approved_by_name || ''}` : ''}</div></div>
             <div className="kpi card"><div className="k">승인 대기</div><div className="v">{item.pending_price != null ? `${won(item.pending_price)}원` : '-'}</div><div className="s">{item.pending_by_name || ''}</div></div>
             <div className="kpi card"><div className="k">품목코드</div><div className="v" style={{ fontSize: 16 }}>{item.code}</div><div className="s">{[item.specification, item.spec].filter(Boolean).join(' / ')}</div></div>
-            <div className="kpi card"><div className="k">분류</div><div className="v" style={{ fontSize: 16 }}>{{ ...PRODUCT_PRICE_CATEGORIES, ...SERVICE_PRICE_CATEGORIES }[item.category]}</div><div className="s">{item.region || item.equipment_model || item.parent_name || ''}</div></div>
+            <div className="kpi card"><div className="k">분류</div><div className="v" style={{ fontSize: 16 }}>{{ ...PRODUCT_PRICE_CATEGORIES, ...SERVICE_PRICE_CATEGORIES }[item.category]}</div><div className="s">{item.region || item.equipment_model || (item.domain === 'PRODUCT' && item.category !== 'product' ? item.product_names || '모든 제품 공통' : '')}</div></div>
           </div>
           {canManage ? (
             <Card title="가격 등록">
@@ -264,7 +288,7 @@ export default function Prices({ domain }) {
     items.reload();
     pending.reload();
   };
-  const list = (items.data || []).filter((i) => (!cat || i.category === cat) && (!q || `${i.name} ${i.code} ${i.region || ''} ${i.equipment_model || ''}`.toLowerCase().includes(q.toLowerCase())));
+  const list = (items.data || []).filter((i) => (!cat || i.category === cat) && (!q || `${i.name} ${i.code} ${i.region || ''} ${i.equipment_model || ''} ${i.group_name || ''} ${i.product_names || ''}`.toLowerCase().includes(q.toLowerCase())));
   const quick = async (id, ok) => {
     try {
       await api.post(`/api/prices/${id}/${ok ? 'approve' : 'reject'}`, {});
@@ -314,7 +338,7 @@ export default function Prices({ domain }) {
         {items.error && <ErrorBox error={items.error} />}
         {items.loading && !items.data ? <Spinner /> : (
           <table className="tbl" data-testid="price-table">
-            <thead><tr><th style={{ width: 130 }}>코드</th><th>품목명</th><th>분류</th><th>{domain === 'SERVICE' ? '단위' : '규격 / 단위'}</th>{domain === 'SERVICE' ? <th>지역 / 장비</th> : <th>상위 제품</th>}<th className="num">공식 단가</th><th>승인일</th><th className="num">승인 대기</th><th style={{ width: 120 }} /></tr></thead>
+            <thead><tr><th style={{ width: 130 }}>코드</th><th>품목명</th><th>분류</th><th>{domain === 'SERVICE' ? '단위' : '규격 / 단위'}</th>{domain === 'SERVICE' ? <th>지역 / 장비</th> : <th>적용 제품</th>}<th className="num">공식 단가</th><th>승인일</th><th className="num">승인 대기</th><th style={{ width: 120 }} /></tr></thead>
             <tbody>
               {list.map((i) => (
                 <tr key={i.id} className={i.active ? '' : 'muted'}>
@@ -322,7 +346,7 @@ export default function Prices({ domain }) {
                   <td className="click" onClick={() => setDetail(i.id)}><b>{i.name}</b>{!i.active && <span className="tag gray" style={{ marginLeft: 6 }}>미사용</span>}</td>
                   <td className="small">{cats[i.category]}</td>
                   <td className="small">{[i.specification, i.spec].filter(Boolean).join(' / ')}</td>
-                  <td className="small">{domain === 'SERVICE' ? [i.region, i.equipment_model].filter(Boolean).join(' / ') : i.parent_name || ''}</td>
+                  <td className="small">{domain === 'SERVICE' ? [i.region, i.equipment_model].filter(Boolean).join(' / ') : i.category === 'product' ? '' : i.product_names || '공통'}</td>
                   <td className="num">{i.approved_price != null ? <b>{won(i.approved_price)}</b> : <span className="tag red">미등록</span>}</td>
                   <td className="small">{fmtDate(i.approved_at)}</td>
                   <td className="num">{i.pending_price != null ? <span className="tag amber">{won(i.pending_price)}</span> : ''}</td>

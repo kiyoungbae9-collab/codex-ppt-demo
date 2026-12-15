@@ -22,7 +22,7 @@ export default function ItemPicker({ items, title, onPick, onClose, categories, 
   const list = useMemo(
     () =>
       items.filter(
-        (i) => (!categories || categories.includes(i.category)) && (!cat || i.category === cat) && (!q || `${i.name} ${i.code} ${i.description || ''} ${i.parent_name || ''}`.toLowerCase().includes(q.toLowerCase())),
+        (i) => (!categories || categories.includes(i.category)) && (!cat || i.category === cat) && (!q || `${i.name} ${i.code} ${i.description || ''} ${i.group_name || ''} ${i.product_names || ''}`.toLowerCase().includes(q.toLowerCase())),
       ),
     [items, q, cat, categories],
   );
@@ -51,11 +51,11 @@ export default function ItemPicker({ items, title, onPick, onClose, categories, 
               const p = priceOf(i);
               return (
                 <tr key={i.id} className="click" onClick={() => onPick(i)}>
-                  <td>{labels[i.category] || i.category}</td>
+                  <td>{labels[i.category] || i.category}{i.group_name && <div className="muted small">{i.group_name}</div>}</td>
                   <td className="muted small">{i.code}</td>
                   <td><b>{i.name}</b>{i.description ? <div className="muted small">{i.description}</div> : null}</td>
                   <td className="small">{[i.specification, i.spec].filter(Boolean).join(' / ')}</td>
-                  <td className="small">{i.parent_name || i.equipment_model || i.region || ''}</td>
+                  <td className="small">{i.domain === 'PRODUCT' && i.category !== 'product' ? i.product_names || '공통' : i.equipment_model || i.region || ''}</td>
                   <td className="num">{p.priceSource === 'missing' ? '-' : won(p.unitPrice)}</td>
                   <td className="c">{p.priceSource === 'approved' ? <span className="tag green">승인</span> : <PriceTag source={p.priceSource} />}</td>
                   <td><button className="btn sm green-o"><Icon name="plus" size={14} />추가</button></td>
@@ -63,7 +63,7 @@ export default function ItemPicker({ items, title, onPick, onClose, categories, 
               );
             })}
             {!list.length && (
-              <tr><td colSpan={8} className="muted c" style={{ padding: 24 }}>조건에 맞는 품목이 없습니다. 제품 관리/표준가격 관리에서 등록하세요.</td></tr>
+              <tr><td colSpan={8} className="muted c" style={{ padding: 24 }}>조건에 맞는 품목이 없습니다. 제품 관리·옵션·부속품 관리·표준가격 관리에서 등록하세요.</td></tr>
             )}
           </tbody>
         </table>

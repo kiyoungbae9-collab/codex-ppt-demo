@@ -22,7 +22,7 @@ const FEATURES = {
 
 function catalogFor(domain) {
   return listItems({ domain }).map((i) => ({
-    itemCode: i.code, name: i.name, category: i.category, spec: i.spec, parentCode: i.parent_id ? one('SELECT code FROM price_items WHERE id = ?', i.parent_id)?.code : null,
+    itemCode: i.code, name: i.name, category: i.category, spec: i.spec, group: i.group_name || '', productCodes: i.product_ids.map((id) => one('SELECT code FROM price_items WHERE id = ?', id)?.code).filter(Boolean),
     description: i.description || '', equipmentModel: i.equipment_model || '', priceStatus: i.approved_price != null ? '승인' : i.pending_price != null ? '승인대기' : '미등록',
   }));
 }
@@ -68,7 +68,7 @@ function rulesRecommend(data) {
   for (const g of data.groups || []) {
     const product = items.find((i) => i.id === g.itemId) || items.find((i) => i.name === g.name);
     if (!product) continue;
-    const children = items.filter((i) => i.parent_id === product.id);
+    const children = items.filter((i) => i.product_ids.includes(product.id));
     for (const c of children) {
       const already = (g.children || []).some((x) => x.itemId === c.id || x.name === c.name);
       if (!already) recs.push({ ...lineFromItem(c, 1, { kind: c.category === 'install' ? 'install' : c.category === 'part' ? 'part' : 'option' }), parentLineId: g.id, parentName: g.name, reason: c.category === 'install' ? '설치시운전 비용 누락 방지' : `${g.name} 관련 ${c.category === 'option' ? '옵션' : '부속품'}` });

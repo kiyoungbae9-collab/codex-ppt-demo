@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS price_items (
   code TEXT NOT NULL,
   name TEXT NOT NULL,
   spec TEXT,
-  parent_id INTEGER REFERENCES price_items(id),
+  parent_id INTEGER REFERENCES price_items(id), -- (이전 버전) 상위 제품. 지금은 item_products 를 쓴다
   region TEXT,
   equipment_model TEXT,
   description TEXT,
@@ -103,12 +103,21 @@ CREATE TABLE IF NOT EXISTS price_items (
   spec_details TEXT,       -- 상세 사양 표 JSON [{label, value}]
   lead_time TEXT,          -- 기본 납기 (제품을 견적에 넣으면 납기 칸에 자동 입력)
   warranty_months INTEGER, -- 무상 보증기간(개월). 설치 장비 등록 시 보증 만료일 계산에 사용
+  group_name TEXT,         -- 세부 분류 (예: 밸브, 센서, 자동화). 옵션·부속품을 묶어 찾을 때 사용
   sort INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   UNIQUE (domain, code)
 );
+
+-- 옵션·부속품·설치시운전·운송비 ↔ 쓸 수 있는 제품 (여러 제품에 연결, 연결이 없으면 모든 제품 공통)
+CREATE TABLE IF NOT EXISTS item_products (
+  item_id INTEGER NOT NULL REFERENCES price_items(id),
+  product_id INTEGER NOT NULL REFERENCES price_items(id),
+  PRIMARY KEY (item_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_item_products_product ON item_products(product_id);
 
 -- 가격 등록/승인 이력: 승인(approved)된 가격만 공식 단가로 사용된다.
 CREATE TABLE IF NOT EXISTS price_versions (

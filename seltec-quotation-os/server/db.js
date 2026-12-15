@@ -17,7 +17,7 @@ export function openDb(file = DB_PATH) {
 
 // 이전 버전 DB 에 새 칸을 더한다 (CREATE TABLE IF NOT EXISTS 는 있는 표를 바꾸지 않으므로)
 const ADDED_COLUMNS = {
-  price_items: [['specification', 'TEXT'], ['spec_details', 'TEXT'], ['lead_time', 'TEXT'], ['warranty_months', 'INTEGER']],
+  price_items: [['specification', 'TEXT'], ['spec_details', 'TEXT'], ['lead_time', 'TEXT'], ['warranty_months', 'INTEGER'], ['group_name', 'TEXT']],
 };
 
 function migrate() {
@@ -25,6 +25,11 @@ function migrate() {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
     for (const [name, type] of cols) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
+  // 이전 버전의 '상위 제품 1개'(parent_id) → 여러 제품 연결표(item_products)로 옮긴다
+  db.exec(`BEGIN;
+    INSERT OR IGNORE INTO item_products(item_id, product_id) SELECT id, parent_id FROM price_items WHERE parent_id IS NOT NULL;
+    UPDATE price_items SET parent_id = NULL WHERE parent_id IS NOT NULL;
+    COMMIT;`);
 }
 
 export function getDb() {

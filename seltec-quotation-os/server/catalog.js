@@ -4,42 +4,57 @@ import { HttpError } from './auth.js';
 import { todayIso, toNumber } from '../shared/calc.js';
 
 const ITEM_SELECT = `
-  SELECT i.*, p.name AS parent_name,
+  SELECT i.*,
     ap.id AS approved_price_id, ap.price AS approved_price, ap.effective_from AS approved_from, ap.decided_at AS approved_at, au.name AS approved_by_name,
     pp.id AS pending_price_id, pp.price AS pending_price, pp.note AS pending_note, pp.requested_at AS pending_at, pu.name AS pending_by_name
   FROM price_items i
-  LEFT JOIN price_items p ON p.id = i.parent_id
   LEFT JOIN price_versions ap ON ap.id = (SELECT id FROM price_versions WHERE item_id = i.id AND status = 'approved' ORDER BY effective_from DESC, id DESC LIMIT 1)
   LEFT JOIN users au ON au.id = ap.decided_by
   LEFT JOIN price_versions pp ON pp.id = (SELECT id FROM price_versions WHERE item_id = i.id AND status = 'pending' ORDER BY id DESC LIMIT 1)
   LEFT JOIN users pu ON pu.id = pp.requested_by`;
 
-export function listItems({ domain, category, q, parentId, includeInactive } = {}) {
+/** 품목마다 연결된 제품(product_ids, product_names)을 붙인다. 옵션 등에 연결이 없으면 모든 제품 공통 */
+function withProducts(rows) {
+  const links = new Map();
+  for (const l of all('SELECT ip.item_id, p.id, p.name FROM item_products ip JOIN price_items p ON p.id = ip.product_id ORDER BY p.sort, p.name')) {
+    if (!links.has(l.item_id)) links.set(l.item_id, []);
+    links.get(l.item_id).push(l);
+  }
+  return rows.map((r) => {
+    const ps = links.get(r.id) || [];
+    return { ...r, product_ids: ps.map((p) => p.id), product_names: ps.map((p) => p.name).join(', ') };
+  });
+}
+
+export function listItems({ domain, category, q, productId, parentId, includeInactive } = {}) {
   const where = [];
   const params = [];
+  const pid = productId || parentId;
   if (domain) where.push('i.domain = ?'), params.push(domain);
   if (category) where.push('i.category = ?'), params.push(category);
-  if (parentId) where.push('i.parent_id = ?'), params.push(Number(parentId));
+  if (pid) where.push('EXISTS (SELECT 1 FROM item_products ip WHERE ip.item_id = i.id AND ip.product_id = ?)'), params.push(Number(pid));
   if (!includeInactive) where.push('i.active = 1');
-  if (q) where.push('(i.name LIKE ? OR i.code LIKE ? OR IFNULL(i.description, \'\') LIKE ?)'), params.push(`%${q}%`, `%${q}%`, `%${q}%`);
-  return all(`${ITEM_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.domain, i.category, i.sort, i.name`, ...params);
+  if (q) where.push('(i.name LIKE ? OR i.code LIKE ? OR IFNULL(i.description, \'\') LIKE ? OR IFNULL(i.group_name, \'\') LIKE ?)'), params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+  return withProducts(all(`${ITEM_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.domain, i.category, IFNULL(i.group_name, ''), i.sort, i.name`, ...params));
 }
 
 export function getItem(id) {
-  const item = one(`${ITEM_SELECT} WHERE i.id = ?`, id);
-  if (!item) throw new HttpError(404, '품목을 찾을 수 없습니다.');
+  const row = one(`${ITEM_SELECT} WHERE i.id = ?`, id);
+  if (!row) throw new HttpError(404, '품목을 찾을 수 없습니다.');
+  const [item] = withProducts([row]);
   const prices = all(
     `SELECT v.*, ru.name AS requested_by_name, du.name AS decided_by_name FROM price_versions v
      LEFT JOIN users ru ON ru.id = v.requested_by LEFT JOIN users du ON du.id = v.decided_by WHERE v.item_id = ? ORDER BY v.id DESC`,
     id,
   );
-  const children = all(`${ITEM_SELECT} WHERE i.parent_id = ? AND i.active = 1 ORDER BY i.sort, i.name`, id);
+  // 제품이면: 이 제품에 연결된 옵션·부속품·설치시운전·운송비
+  const children = withProducts(all(`${ITEM_SELECT} WHERE i.active = 1 AND EXISTS (SELECT 1 FROM item_products ip WHERE ip.item_id = i.id AND ip.product_id = ?) ORDER BY i.category, i.sort, i.name`, id));
   return { ...item, prices, children };
 }
 
 const ITEM_FIELDS = [
-  'domain', 'category', 'code', 'name', 'spec', 'parent_id', 'region', 'equipment_model', 'description', 'default_notes', 'web_url', 'sort', 'active',
-  'specification', 'spec_details', 'lead_time', 'warranty_months',
+  'domain', 'category', 'code', 'name', 'spec', 'region', 'equipment_model', 'description', 'default_notes', 'web_url', 'sort', 'active',
+  'specification', 'spec_details', 'lead_time', 'warranty_months', 'group_name',
 ];
 
 const blank = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -65,7 +80,8 @@ function specDetailsJson(v) {
 function normalizeItem(body) {
   const v = {};
   for (const f of ITEM_FIELDS) if (body[f] !== undefined) v[f] = body[f] === '' && f.endsWith('_id') ? null : body[f];
-  for (const f of ['code', 'name', 'spec', 'specification', 'lead_time']) if (typeof v[f] === 'string') v[f] = v[f].trim();
+  for (const f of ['code', 'name', 'spec', 'specification', 'lead_time', 'group_name']) if (typeof v[f] === 'string') v[f] = v[f].trim();
+  if (v.group_name === '') v.group_name = null;
   if (v.spec_details !== undefined) v.spec_details = specDetailsJson(v.spec_details);
   if (v.warranty_months !== undefined) {
     if (blank(v.warranty_months)) v.warranty_months = null;
@@ -106,7 +122,7 @@ export function saveItemWithPrice(body, id, userId) {
     const merged = { ...(before || {}), ...v };
     checkRequired(merged, body, !id, before?.approved_price != null);
     const price = blank(body.price) ? null : parsePrice(body.price);
-    const item = saveItem(v, id);
+    const item = saveItem({ ...v, product_ids: productIdsOf(body) }, id);
     if (price !== null && price !== item.approved_price) {
       approveNow(item.id, price, todayIso(), id ? '품목 수정 화면에서 입력' : '품목 등록 화면에서 입력', userId);
     }
@@ -123,7 +139,39 @@ function approveNow(itemId, price, effectiveFrom, note, userId) {
   );
 }
 
+/** 연결할 제품 목록. product_ids 가 없으면 이전 방식의 parent_id 를 받는다. undefined = 바꾸지 않음 */
+function productIdsOf(body) {
+  let ids = body.product_ids;
+  if (ids === undefined && body.parent_id !== undefined) ids = blank(body.parent_id) ? [] : [body.parent_id];
+  if (ids === undefined) return undefined;
+  if (ids === null || ids === '') return [];
+  if (typeof ids === 'string') ids = ids.split(',');
+  if (!Array.isArray(ids)) throw new HttpError(400, '적용 제품 형식이 올바르지 않습니다.');
+  return [...new Set(ids.filter((x) => !blank(x)).map(Number))];
+}
+
+function setProducts(item, ids) {
+  const linkable = item.domain === 'PRODUCT' && item.category !== 'product';
+  if (ids === undefined && linkable) return;
+  const list = linkable ? ids || [] : [];
+  for (const pid of list) {
+    const p = Number.isInteger(pid) ? one('SELECT id, domain, category FROM price_items WHERE id = ?', pid) : null;
+    if (!p || p.domain !== 'PRODUCT' || p.category !== 'product' || p.id === item.id) throw new HttpError(400, '적용 제품을 다시 선택하세요.');
+  }
+  run('DELETE FROM item_products WHERE item_id = ?', item.id);
+  for (const pid of list) run('INSERT INTO item_products(item_id, product_id) VALUES (?,?)', item.id, pid);
+}
+
 export function saveItem(body, id) {
+  return tx(() => {
+    const productIds = productIdsOf(body);
+    const item = saveItemRow(body, id);
+    setProducts(item, productIds);
+    return getItem(item.id);
+  });
+}
+
+function saveItemRow(body, id) {
   const v = normalizeItem(body);
   if (!id) {
     if (!['PRODUCT', 'SERVICE'].includes(v.domain)) throw new HttpError(400, '업무 영역을 선택하세요.');

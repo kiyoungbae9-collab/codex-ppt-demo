@@ -58,7 +58,7 @@ function ItemDocs({ item, onChanged }) {
   );
 }
 
-/** 제품 관리 — 제품·옵션·부속품·설치시운전 구성과 기본 특이사항, 자료 연결 */
+/** 제품 관리 — 제품 본체의 규격·표준견적가·기본 특이사항, 자료 연결. 옵션·부속품은 '옵션·부속품 관리' */
 export default function Catalog() {
   const { user } = useApp();
   const canManage = ['manager', 'admin'].includes(user.role);
@@ -71,22 +71,19 @@ export default function Catalog() {
   const all = items.data;
   const products = all.filter((i) => i.category === 'product');
   const current = all.find((i) => i.id === (sel ?? products[0]?.id));
-  const children = current ? all.filter((i) => i.parent_id === current.id) : [];
-  const common = all.filter((i) => i.category !== 'product' && !i.parent_id);
+  const order = ['option', 'part', 'install', 'freight'];
+  const children = current
+    ? all.filter((i) => i.category !== 'product' && i.active && i.product_ids.includes(current.id)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (a.group_name || '').localeCompare(b.group_name || '', 'ko') || a.sort - b.sort)
+    : [];
+  const commonCount = all.filter((i) => i.category !== 'product' && i.active && !i.product_ids.length).length;
   const row = (i) => {
     const p = priceOf(i);
     return (
-      <tr key={i.id} className={i.active ? '' : 'muted'}>
-        <td className="small">{PRODUCT_PRICE_CATEGORIES[i.category]}</td>
+      <tr key={i.id}>
+        <td className="small">{PRODUCT_PRICE_CATEGORIES[i.category]}{i.group_name && <div className="muted">{i.group_name}</div>}</td>
         <td><b>{i.name}</b> <span className="muted small">{i.code}</span>{i.specification && <div className="muted small">{i.specification}</div>}</td>
         <td className="small">{i.spec}</td>
-        <td className="num">{won(p.unitPrice)} <PriceTag source={p.priceSource} /></td>
-        <td>
-          <div className="row">
-            <button className="btn ghost sm" onClick={() => setPrice(i.id)} title="가격"><Icon name="tag" size={14} /></button>
-            {canManage && <button className="btn ghost sm" onClick={() => setEdit(i)} title="수정"><Icon name="edit" size={14} /></button>}
-          </div>
-        </td>
+        <td className="num">{p.priceSource === 'missing' ? '-' : won(p.unitPrice)} <PriceTag source={p.priceSource} /></td>
       </tr>
     );
   };
@@ -94,8 +91,8 @@ export default function Catalog() {
     <div>
       <div className="page-head">
         <h1>제품 관리</h1>
-        <span className="muted small">제품별 옵션·부속품·설치시운전 구성, 기본 특이사항, 브로셔·기술사양서를 관리합니다. 견적 작성 시 자동 반영됩니다.</span>
-        <div className="right">{canManage && <button className="btn primary" onClick={() => setEdit({ category: 'product' })}><Icon name="plus" size={16} />품목 등록</button>}</div>
+        <span className="muted small">제품의 규격·표준견적가·기본 납기·기본 특이사항, 브로셔·기술사양서를 관리합니다. 옵션·부속품은 '옵션·부속품 관리'에서 등록합니다.</span>
+        <div className="right">{canManage && <button className="btn primary" onClick={() => setEdit({ category: 'product' })}><Icon name="plus" size={16} />제품 등록</button>}</div>
       </div>
       <div className="split">
         <Card title="제품" bodyClass="p0">
@@ -109,7 +106,7 @@ export default function Catalog() {
         </Card>
         {current ? (
           <div className="stack">
-            <Card title={current.name} right={canManage && <button className="btn sm" onClick={() => setEdit(current)}><Icon name="edit" size={14} />수정</button>}>
+            <Card title={current.name} right={<div className="row"><button className="btn sm" onClick={() => setPrice(current.id)}><Icon name="tag" size={14} />가격 이력</button>{canManage && <button className="btn sm" onClick={() => setEdit(current)}><Icon name="edit" size={14} />수정</button>}</div>}>
               <div className="grid2">
                 <dl className="dl">
                   <dt>품목코드</dt><dd>{current.code}</dd>
@@ -134,23 +131,21 @@ export default function Catalog() {
                 </div>
               </div>
             </Card>
-            <Card title="구성 품목 (옵션·부속품·설치시운전)" right={canManage && <button className="btn sm" onClick={() => setEdit({ category: 'option', parent_id: current.id })}><Icon name="plus" size={14} />구성 품목 추가</button>}>
-              <table className="tbl">
-                <thead><tr><th style={{ width: 90 }}>분류</th><th>품목 / 규격</th><th style={{ width: 70 }}>단위</th><th className="num" style={{ width: 160 }}>단가</th><th style={{ width: 80 }} /></tr></thead>
+            <Card title="연결된 옵션·부속품" right={<a className="btn sm" href={`#/product/options?product=${current.id}`} data-testid="go-options"><Icon name="layers" size={14} />옵션·부속품 관리</a>}>
+              <table className="tbl" data-testid="linked-options">
+                <thead><tr><th style={{ width: 110 }}>분류</th><th>품목 / 규격</th><th style={{ width: 70 }}>단위</th><th className="num" style={{ width: 160 }}>단가</th></tr></thead>
                 <tbody>
                   {children.map(row)}
-                  {!children.length && <tr><td colSpan={5} className="c muted" style={{ padding: 16 }}>구성 품목이 없습니다.</td></tr>}
+                  {!children.length && <tr><td colSpan={4} className="c muted" style={{ padding: 16 }}>이 제품에만 연결된 옵션·부속품이 없습니다.</td></tr>}
                 </tbody>
               </table>
+              <div className="muted small" style={{ marginTop: 8 }}>모든 제품 공통 품목 {commonCount}개(운송비 등)도 견적에서 함께 보입니다. 등록·연결은 '옵션·부속품 관리'에서 합니다.</div>
             </Card>
             <Card title="브로셔 · 기술사양서"><ItemDocs item={current} /></Card>
-            <Card title="공통 품목 (운송비 등)">
-              <table className="tbl"><tbody>{common.map(row)}</tbody></table>
-            </Card>
           </div>
         ) : <Card><Empty>제품을 선택하세요.</Empty></Card>}
       </div>
-      {edit && <ItemForm domain="PRODUCT" row={edit.id ? edit : null} initial={edit.id ? undefined : edit} items={all} onClose={() => setEdit(null)} onSaved={(r) => { setEdit(null); items.reload(); if (r.category === 'product') setSel(r.id); }} />}
+      {edit && <ItemForm domain="PRODUCT" row={edit.id ? edit : null} initial={edit.id ? undefined : edit} items={all} categories={['product']} onClose={() => setEdit(null)} onSaved={(r) => { setEdit(null); items.reload(); if (r.category === 'product') setSel(r.id); }} />}
       {price && <PriceDetail itemId={price} onClose={() => setPrice(null)} onChanged={items.reload} />}
     </div>
   );

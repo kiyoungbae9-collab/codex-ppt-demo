@@ -524,3 +524,8 @@ table.items tr.cat td { background: #f7f9f8; font-weight: 700; color: #26453a; }
   .filters > .row { flex-wrap: wrap; margin-left: 0 !important; width: 100%; }
   .filters > .row > * { flex: 1 1 140px; }
 }
+
+/* 적용 제품 체크 목록 */
+.check-list { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; max-height: 160px; overflow: auto; }
+.check-list label { font-weight: 400; margin: 0; }
+.filters .chk { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: 0 0 auto; margin: 0; font-weight: 400; }
