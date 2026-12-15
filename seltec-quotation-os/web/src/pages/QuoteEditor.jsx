@@ -343,11 +343,14 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
   const onStatus = async (body) => {
     if (!bundle) return toast('먼저 저장하세요.', 'err');
     try {
+      const editWon = bundle.quote.status === 'won' && body.status === 'won';
       const b = await api.post(`/api/quotes/${bundle.quote.id}/status`, body);
       setBundle(b);
-      toast('상태를 변경했습니다.', 'ok');
+      toast(editWon ? '수주 정보를 고쳤습니다.' : '상태를 변경했습니다.', 'ok');
+      return true;
     } catch (e) {
       toast(e.message, 'err');
+      return false;
     }
   };
 

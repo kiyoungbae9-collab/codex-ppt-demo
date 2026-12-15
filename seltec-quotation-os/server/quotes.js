@@ -408,7 +408,23 @@ export function requestReview(quoteId, versionId, userId, note) {
   });
 }
 
-export function changeStatus(quoteId, { status, wonAmount, note }, userId) {
+const MAX_AMOUNT = 1e12; // 1조 원 — 이보다 크면 잘못 입력한 금액으로 본다
+const fmtWon = (n) => Number(n || 0).toLocaleString('ko-KR');
+
+/** 수주일(계약일): 비우면 오늘. 오늘보다 뒤이거나 처음 발행한 날보다 앞이면 거부. */
+function checkWonDate(quoteId, value) {
+  const today = todayIso();
+  const date = value === undefined || value === null || value === '' ? today : String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    throw new HttpError(400, '수주일을 다시 선택하세요.');
+  }
+  if (date > today) throw new HttpError(400, `수주일은 오늘(${today})보다 뒤로 정할 수 없습니다.`);
+  const first = one("SELECT MIN(issued_at) AS d FROM quote_versions WHERE quote_id = ? AND issued_at IS NOT NULL", quoteId)?.d;
+  if (first && date < String(first).slice(0, 10)) throw new HttpError(400, `수주일이 처음 발행한 날(${String(first).slice(0, 10)})보다 앞섭니다. 날짜를 확인하세요.`);
+  return date;
+}
+
+export function changeStatus(quoteId, { status, wonAmount, wonDate, note }, userId) {
   if (!QUOTE_STATUS[status]) throw new HttpError(400, '상태 값이 올바르지 않습니다.');
   return tx(() => {
     const quote = one('SELECT * FROM quotes WHERE id = ?', quoteId);
@@ -416,9 +432,26 @@ export function changeStatus(quoteId, { status, wonAmount, note }, userId) {
     const latestIssued = one("SELECT * FROM quote_versions WHERE quote_id = ? AND status = 'issued' ORDER BY version_no DESC LIMIT 1", quoteId);
     if (['sent', 'negotiating', 'won'].includes(status) && !latestIssued) throw new HttpError(409, '공식 발행된 버전이 없습니다. 먼저 발행하세요.');
     if (status === 'won') {
-      const amount = wonAmount === undefined || wonAmount === '' ? latestIssued.supply_amount : toNumber(wonAmount);
-      run("UPDATE quotes SET status = 'won', won_amount = ?, won_at = datetime('now','localtime'), closed_note = ?, updated_at = datetime('now','localtime') WHERE id = ?", amount, note || null, quoteId);
+      const amount = wonAmount === undefined || wonAmount === null || wonAmount === '' ? latestIssued.supply_amount : toNumber(wonAmount);
+      if (!(amount >= 0)) throw new HttpError(400, '수주 금액을 다시 확인하세요.');
+      if (amount >= MAX_AMOUNT) throw new HttpError(400, '수주 금액이 너무 큽니다. 금액을 다시 확인하세요.');
+      const date = checkWonDate(quoteId, wonDate);
+      const memo = str(note) || null;
+      if (quote.status === 'won') {
+        // 이미 수주 확정된 견적: 수주일·금액·메모만 고치고, 전후 값을 이력에 남긴다.
+        const changes = [];
+        if (String(quote.won_at || '').slice(0, 10) !== date) changes.push(`수주일 ${String(quote.won_at || '-').slice(0, 10)} → ${date}`);
+        if (quote.won_amount !== amount) changes.push(`수주 금액 ${fmtWon(quote.won_amount)} → ${fmtWon(amount)}원`);
+        if ((quote.closed_note || null) !== memo) changes.push('메모 수정');
+        if (!changes.length) return getQuote(quoteId);
+        run("UPDATE quotes SET won_amount = ?, won_at = ?, closed_note = ?, updated_at = datetime('now','localtime') WHERE id = ?", amount, date, memo, quoteId);
+        logEvent(quoteId, latestIssued.id, '수주 정보 수정', changes.join(', '), userId);
+        return getQuote(quoteId);
+      }
+      run("UPDATE quotes SET status = 'won', won_amount = ?, won_at = ?, closed_note = ?, updated_at = datetime('now','localtime') WHERE id = ?", amount, date, memo, quoteId);
       if (quote.as_ticket_id) run("UPDATE as_tickets SET status = CASE WHEN status IN ('접수','견적') THEN '작업예정' ELSE status END, updated_at = datetime('now','localtime') WHERE id = ?", quote.as_ticket_id);
+      logEvent(quoteId, latestIssued.id, '상태 변경', `${QUOTE_STATUS[quote.status].label} → 수주 확정 (수주일 ${date}, ${fmtWon(amount)}원)${memo ? ` (${memo})` : ''}`, userId);
+      return getQuote(quoteId);
     } else {
       run("UPDATE quotes SET status = ?, closed_note = COALESCE(?, closed_note), won_amount = CASE WHEN ? = 'won' THEN won_amount ELSE NULL END, won_at = CASE WHEN ? = 'won' THEN won_at ELSE NULL END, updated_at = datetime('now','localtime') WHERE id = ?", status, note || null, status, status, quoteId);
     }
@@ -468,7 +501,7 @@ export function listQuotes({ type, status, customerId, q, from, to, limit = 300 
     params.push(...Array(5).fill(`%${q}%`));
   }
   return all(
-    `SELECT q.id, q.quote_no, q.business_type, q.status, q.title, q.service_type, q.won_amount, q.created_at, q.updated_at,
+    `SELECT q.id, q.quote_no, q.business_type, q.status, q.title, q.service_type, q.won_amount, q.won_at, q.created_at, q.updated_at,
        c.name AS customer_name, p.name AS project_name, t.receipt_no, u.name AS owner_name,
        lv.id AS latest_version_id, lv.label AS latest_label, lv.status AS latest_status, lv.revision_type AS latest_revision,
        lv.supply_amount, lv.total_amount, li.label AS issued_label, li.supply_amount AS issued_supply, li.pdf_file_id AS issued_pdf_file_id, li.issued_at,

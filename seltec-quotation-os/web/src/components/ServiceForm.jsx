@@ -311,7 +311,7 @@ export default function ServiceForm({ ctx }) {
         <BasicInfoService ctx={ctx} />
         <div className="stack">
           <SummaryCard calc={calc} extra={FREE_SERVICE_TYPES.includes(data.serviceType) ? <div className="alert info" style={{ marginBottom: 6 }}>{data.serviceType}: 무상 처리 항목은 [무상]을 체크하면 금액이 차감됩니다.</div> : null} />
-          <StatusCard quote={quoteBundle?.quote} ownerText={`${data.header.ownerName || '-'}${data.tech.engineer ? ` / 엔지니어 ${data.tech.engineer}` : ''}`} onChange={onStatus} />
+          <StatusCard quote={quoteBundle?.quote} versions={quoteBundle?.versions} ownerText={`${data.header.ownerName || '-'}${data.tech.engineer ? ` / 엔지니어 ${data.tech.engineer}` : ''}`} onChange={onStatus} />
         </div>
       </div>
       <EquipmentCard ctx={ctx} />

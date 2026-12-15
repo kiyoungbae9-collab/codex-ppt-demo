@@ -212,6 +212,9 @@ table.tbl td.c, table.tbl th.c { text-align: center; }
 .status-pill.green, .status-pill.teal { background: var(--green-bg); color: var(--green); }
 .status-pill.amber { background: var(--amber-bg); color: var(--amber); }
 .status-pill.gray { background: var(--gray-bg); color: #4b5b53; }
+.won-info { margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: var(--green-bg); display: grid; gap: 4px; }
+.won-info .row { gap: 8px; align-items: baseline; }
+.err-text { color: var(--red); }
 
 .items-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 /* 품목 열이 노트북 화면에서 찌그러지지 않도록 최소 폭 보장 — 더 좁으면 표만 가로 스크롤 */

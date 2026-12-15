@@ -21,7 +21,7 @@ export default function Negotiations() {
     <div>
       <div className="page-head">
         <h1>협상 및 계약 관리</h1>
-        <span className="muted small">견적 상세의 [견적 진행상태]에서 협상·수주·실주를 처리하고, [협상/코멘트]에 협상 내용을 기록합니다. 가격 조정은 [새 버전 만들기 → 가격 협상]으로 버전을 남깁니다.</span>
+        <span className="muted small">견적 상세의 [견적 진행상태]에서 협상·수주(수주일·금액)·실주를 처리하고, [협상/코멘트]에 협상 내용을 기록합니다. 가격 조정은 [새 버전 만들기 → 가격 협상]으로 버전을 남깁니다.</span>
       </div>
       <div className="kanban">
         {COLS.map((c) => {
@@ -39,7 +39,7 @@ export default function Negotiations() {
                     <span>{q.quote_no} · {q.issued_label || q.latest_label}{q.version_count > 1 ? ` (${q.latest_revision})` : ''}</span>
                     <b style={{ color: 'var(--text)' }}>{won(amount(q))}</b>
                   </div>
-                  <div className="small muted">{fmtDate(q.issued_at || q.created_at)}</div>
+                  <div className="small muted">{q.status === 'won' && q.won_at ? `수주일 ${fmtDate(q.won_at)}` : fmtDate(q.issued_at || q.created_at)}</div>
                 </div>
               ))}
               {!list.length && <div className="muted small c" style={{ padding: 16 }}>없음</div>}

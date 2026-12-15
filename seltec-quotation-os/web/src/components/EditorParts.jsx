@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { api, fileUrl } from '../api.js';
-import { Card, Confirm, fileSize, Icon, Modal, MoneyInput, Tabs, useToast, won } from './ui.jsx';
+import { Card, Confirm, fileSize, fmtDate, Icon, Modal, MoneyInput, Tabs, useToast, won } from './ui.jsx';
+import { todayIso } from '@shared/calc.js';
 import { DOC_TYPES, QUOTE_STATUS } from '@shared/constants.js';
 
 export function SummaryCard({ calc, extra }) {
@@ -20,35 +21,62 @@ const NEXT = {
   issued: ['sent', 'negotiating', 'won', 'lost', 'cancelled'],
   sent: ['negotiating', 'won', 'lost', 'cancelled'],
   negotiating: ['won', 'lost', 'cancelled'],
-  won: ['negotiating'],
+  won: ['won', 'negotiating'], // won → won : 수주 정보(수주일·금액·메모) 수정
   lost: ['negotiating'],
   cancelled: ['draft'],
 };
 
-export function StatusCard({ quote, ownerText, onChange, extra }) {
+export function StatusCard({ quote, versions = [], ownerText, onChange, extra }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState(null);
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState('');
+  const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
   const status = quote?.status || 'draft';
   const s = QUOTE_STATUS[status];
+  const today = todayIso();
+  // 처음 발행한 날 — 수주일은 이 날 이후·오늘 이전만
+  const firstIssued = versions.map((v) => fmtDate(v.issued_at)).filter(Boolean).sort()[0] || '';
+  const editingWon = status === 'won' && target === 'won';
+  const dateError = target === 'won' && (!date ? '수주일을 선택하세요.' : date > today ? '오늘보다 뒤 날짜는 선택할 수 없습니다.' : firstIssued && date < firstIssued ? `처음 발행한 날(${firstIssued})보다 앞설 수 없습니다.` : '');
+  const pick = (k) => {
+    setTarget(k);
+    setOpen(false);
+    if (k === 'won' && status === 'won') {
+      setAmount(quote.won_amount ?? '');
+      setDate(fmtDate(quote.won_at) || today);
+      setNote(quote.closed_note || '');
+    } else {
+      setAmount('');
+      setDate(today);
+      setNote('');
+    }
+  };
   return (
     <Card title="견적 진행상태">
       <div style={{ position: 'relative' }}>
-        <button className={`status-pill ${s.tone}`} onClick={() => quote && setOpen((x) => !x)} title={quote ? '상태 변경' : '저장 후 변경할 수 있습니다'}>
+        <button className={`status-pill ${s.tone}`} onClick={() => quote && setOpen((x) => !x)} title={quote ? '상태 변경' : '저장 후 변경할 수 있습니다'} data-testid="status-pill">
           <Icon name="info" size={16} /> {s.label}
           <Icon name="chevronDown" size={16} style={{ marginLeft: 'auto' }} />
         </button>
         {open && (
           <div className="dropdown" style={{ left: 0, right: 0, top: 42 }} onMouseLeave={() => setOpen(false)}>
             {(NEXT[status] || []).map((k) => (
-              <button key={k} onClick={() => { setTarget(k); setOpen(false); setAmount(''); setNote(''); }}>
-                → {QUOTE_STATUS[k].label}
+              <button key={k} onClick={() => pick(k)} data-testid={`status-to-${status === k ? 'edit-won' : k}`}>
+                {status === 'won' && k === 'won' ? '✎ 수주 정보 수정 (수주일·금액)' : `→ ${QUOTE_STATUS[k].label}`}
               </button>
             ))}
           </div>
         )}
       </div>
+      {status === 'won' && (
+        <div className="won-info" data-testid="won-info">
+          <div className="row"><span className="muted" style={{ width: 60 }}>수주일</span><b>{fmtDate(quote.won_at) || '-'}</b></div>
+          <div className="row"><span className="muted" style={{ width: 60 }}>수주 금액</span><b>{won(quote.won_amount)}원</b></div>
+          {quote.closed_note && <div className="row"><span className="muted" style={{ width: 60 }}>메모</span><span className="small">{quote.closed_note}</span></div>}
+        </div>
+      )}
       <div className="row" style={{ marginTop: 12 }}>
         <span className="muted" style={{ width: 60 }}>담당자</span>
         <span>{ownerText}</span>
@@ -56,20 +84,33 @@ export function StatusCard({ quote, ownerText, onChange, extra }) {
       {extra}
       {target && (
         <Confirm
-          title={`상태 변경: ${QUOTE_STATUS[target].label}`}
+          title={editingWon ? '수주 정보 수정' : `상태 변경: ${QUOTE_STATUS[target].label}`}
           onCancel={() => setTarget(null)}
+          busy={busy}
+          disabled={!!dateError}
+          okLabel={editingWon ? '저장' : '확인'}
           onOk={async () => {
-            await onChange({ status: target, note, wonAmount: amount });
-            setTarget(null);
+            if (dateError) return;
+            setBusy(true);
+            const ok = await onChange(target === 'won' ? { status: target, note, wonAmount: amount, wonDate: date } : { status: target, note });
+            setBusy(false);
+            if (ok !== false) setTarget(null);
           }}
         >
           {target === 'won' && (
             <div className="form wide" style={{ marginBottom: 10 }}>
+              <label>수주일 (계약일)</label>
+              <div>
+                <input className="inp" type="date" value={date} min={firstIssued || undefined} max={today} onChange={(e) => setDate(e.target.value)} data-testid="won-date" />
+                <div className={`small ${dateError ? 'err-text' : 'muted'}`} style={{ marginTop: 4 }}>
+                  {dateError || '대시보드·보고서의 수주 실적은 이 날짜로 집계됩니다.'}
+                </div>
+              </div>
               <label>수주 금액</label>
-              <MoneyInput value={amount} onChange={setAmount} placeholder="비우면 최종 발행 공급가액" />
+              <MoneyInput value={amount} onChange={setAmount} placeholder="비우면 최종 발행 공급가액" data-testid="won-amount" />
             </div>
           )}
-          <textarea className="inp" placeholder="메모 (협상 결과, 실주 사유 등)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea className="inp" placeholder={target === 'won' ? '메모 (계약 내용 등)' : '메모 (협상 결과, 실주 사유 등)'} value={note} onChange={(e) => setNote(e.target.value)} />
         </Confirm>
       )}
     </Card>

@@ -307,7 +307,7 @@ export function Seg({ options, value, onChange, disabled }) {
   );
 }
 
-export function Confirm({ title, children, onCancel, onOk, okLabel = '확인', danger, busy }) {
+export function Confirm({ title, children, onCancel, onOk, okLabel = '확인', danger, busy, disabled }) {
   return (
     <Modal
       title={title}
@@ -315,7 +315,7 @@ export function Confirm({ title, children, onCancel, onOk, okLabel = '확인', d
       footer={
         <>
           <button className="btn" onClick={onCancel}>취소</button>
-          <button className={`btn ${danger ? 'danger' : 'primary'}`} onClick={onOk} disabled={busy}>
+          <button className={`btn ${danger ? 'danger' : 'primary'}`} onClick={onOk} disabled={busy || disabled} data-testid="confirm-ok">
             {busy && <span className="spin" />} {okLabel}
           </button>
         </>

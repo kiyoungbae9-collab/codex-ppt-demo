@@ -340,7 +340,7 @@ export default function ProductForm({ ctx }) {
         <BasicInfoProduct ctx={ctx} />
         <div className="stack">
           <SummaryCard calc={calc} />
-          <StatusCard quote={quoteBundle?.quote} ownerText={`${data.header.ownerName || '-'}${data.header.ownerEmail ? ` (${data.header.ownerEmail})` : ''}`} onChange={onStatus} />
+          <StatusCard quote={quoteBundle?.quote} versions={quoteBundle?.versions} ownerText={`${data.header.ownerName || '-'}${data.header.ownerEmail ? ` (${data.header.ownerEmail})` : ''}`} onChange={onStatus} />
         </div>
       </div>
       <ItemsTable ctx={ctx} />
