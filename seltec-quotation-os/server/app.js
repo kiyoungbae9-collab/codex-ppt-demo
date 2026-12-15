@@ -10,6 +10,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import { markAccepted, runAi } from './ai/index.js';
 import { fontsDir } from './pdf.js';
 import { markTwinDirty } from './twin.js';
+import { webBuild } from './webbuild.js';
 
 export function createApp() {
   const app = express();
@@ -43,7 +44,11 @@ export function createApp() {
     next();
   });
 
-  app.get('/api/health', (req, res) => res.json({ ok: true, version: '1.1.0' }));
+  // build: 화면 빌드 표시. 열려 있는 화면이 주기적으로 확인해 다르면 '새 버전' 알림을 띄운다
+  app.get('/api/health', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, version: '1.1.0', build: webBuild() });
+  });
   app.use('/api', adminRoutes);
   app.use('/api', requireAuth, masterRoutes);
   app.use('/api', requireAuth, quoteRoutes);

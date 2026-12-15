@@ -9,6 +9,7 @@ import QuoteList from './pages/QuoteList.jsx';
 import Customers from './pages/Customers.jsx';
 import Catalog from './pages/Catalog.jsx';
 import Options from './pages/Options.jsx';
+import UpdateBanner from './components/UpdateBanner.jsx';
 import Prices from './pages/Prices.jsx';
 import Documents from './pages/Documents.jsx';
 import Negotiations from './pages/Negotiations.jsx';
@@ -375,5 +376,10 @@ export default function App() {
     setUnauthorizedHandler(() => setUser(null));
   }, []);
   if (user === undefined) return null;
-  return <ToastProvider>{user ? <Shell user={user} setUser={setUser} /> : <Login onLogin={setUser} />}</ToastProvider>;
+  return (
+    <ToastProvider>
+      <UpdateBanner />
+      {user ? <Shell user={user} setUser={setUser} /> : <Login onLogin={setUser} />}
+    </ToastProvider>
+  );
 }

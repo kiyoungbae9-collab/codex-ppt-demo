@@ -303,6 +303,25 @@ try {
     await shot('12_issued_readonly');
   });
 
+  await step('새 버전 알림: 같은 버전이면 없음 → 서버가 바뀌면 알림 → [나중에] 숨김 → [새로 고침]', async () => {
+    await go('/dashboard');
+    await page.waitForTimeout(500);
+    expect(!(await page.getByTestId('update-banner').count()), '같은 버전인데 알림이 뜸');
+    // 서버가 새 빌드로 바뀐 상황: 확인 응답만 바꿔서 흉내 냄
+    const fake = (route) => route.fulfill({ json: { ok: true, version: '1.1.0', build: '/assets/index-NEW.js' } });
+    await page.route('**/api/health', fake);
+    await page.reload();
+    await page.getByTestId('update-banner').waitFor();
+    await shot('13_update_banner');
+    await page.getByTestId('update-later').click();
+    expect(!(await page.getByTestId('update-banner').count()), '[나중에] 후에도 알림이 남음');
+    await page.unroute('**/api/health', fake);
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(300);
+    expect(!(await page.getByTestId('update-banner').count()), '새로 고침 후(실제 버전 일치)에도 알림이 남음');
+  });
+
   expect(pageErrors.length === 0, `브라우저 오류: ${pageErrors.join(' | ')}`);
 } catch {
   failed = true;
