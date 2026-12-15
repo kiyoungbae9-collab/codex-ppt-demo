@@ -9,6 +9,7 @@ import quoteRoutes from './routes/quotes.js';
 import dashboardRoutes from './routes/dashboard.js';
 import { markAccepted, runAi } from './ai/index.js';
 import { fontsDir } from './pdf.js';
+import { markTwinDirty } from './twin.js';
 
 export function createApp() {
   const app = express();
@@ -28,6 +29,16 @@ export function createApp() {
       if (req.headers['content-length'] !== '0' && ct && !ct.startsWith('application/json') && !ct.startsWith('multipart/form-data')) {
         return next(new HttpError(415, '지원하지 않는 요청 형식입니다.'));
       }
+    }
+    next();
+  });
+
+  // 저장 요청이 성공하면 디지털 트윈(MD)을 몇 초 뒤 갱신한다 (로그인·AI 호출은 제외)
+  app.use('/api', (req, res, next) => {
+    if (req.method !== 'GET' && !/^\/(auth|ai)\//.test(req.path)) {
+      res.on('finish', () => {
+        if (res.statusCode < 400) markTwinDirty();
+      });
     }
     next();
   });

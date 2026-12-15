@@ -58,6 +58,9 @@ npm start          # http://localhost:8080
 | `SESSION_HOURS` | 12 | 로그인 유지 시간 ('로그인 상태 유지'를 끈 경우) |
 | `REMEMBER_DAYS` | 365 | '로그인 상태 유지'를 켠 경우 최대 유지 일수 |
 | `PDF_BROWSER_PATH` | (자동) | PDF 생성 브라우저 경로 |
+| `SELTEC_TWIN` | 1 | `0` 이면 디지털 트윈(MD) 자동 생성을 끔 |
+| `SELTEC_TWIN_DIR` | `./data/twin` | 디지털 트윈(MD) 폴더 |
+| `SELTEC_TWIN_PUSH_MINUTES` | 2 | 트윈을 GitHub 에 올리는 최소 간격(분) |
 | `SEED_DEMO` | - | `1` 이면 데모 고객사·장비·AS 이력과 데모 계정(manager/engineer, 비밀번호 `demo1234!`)을 생성. **운영 데이터에는 사용하지 마세요.** |
 
 Windows 에서 상시 실행하려면 작업 스케줄러(로그온 시 `npm start`)나 NSSM 같은 서비스 등록 도구를 사용하세요.
@@ -155,6 +158,30 @@ zsh scripts/mac/seltec-service.sh status | uninstall
 - 두 사람이 같은 견적을 고치다가 다른 사람이 먼저 저장했으면, 나중에 저장하는 사람에게 **"○○님이 먼저 저장했습니다"** 가 뜨고 [최신 내용 불러오기] / [내 내용으로 덮어쓰기] 중에 고릅니다. 화면에서 본 내용과 다른 내용으로 발행되는 일도 막습니다.
 - 핸드폰(화면 폭 760px 이하)에서는 메뉴가 왼쪽 서랍으로 들어가고, 아래쪽에 홈·새 견적·견적 관리 바로가기가 생깁니다. 견적 품목은 한 줄씩 카드로 보이고, 저장·미리보기·발행 버튼은 화면 아래에 붙어 있습니다.
 
+### 5-4. 디지털 트윈(MD) — DB 내용을 MD 파일로 자동 저장
+- **원본은 DB** 이고, 앱에서 저장할 때마다 몇 초 안에 `data/twin/` 에 MD 파일이 자동으로 다시 쓰입니다(DB → MD 한 방향). 10분마다 한 번 더 맞춰 봅니다.
+- 견적(버전별 품목·금액·발행 PDF 의 SHA-256·협상 코멘트·메일 발송·이력), 고객사(담당자·사업장·장비·견적·AS), AS 접수, 품목·표준가격(가격 승인 이력), 사용자(이름·권한)가 들어가고, 파일끼리 링크로 이어집니다. `README.md` 와 폴더별 `목록.md` 에서 시작하세요.
+- 비밀번호·로그인 정보·메일 서버 비밀번호·API 키는 넣지 않습니다. PDF 파일 자체도 넣지 않습니다.
+- MD 를 직접 고쳐도 앱에는 반영되지 않고 다음 저장 때 되돌아갑니다. 시스템이 만든 표시(`twin: seltec-quotation-os`)가 없는 파일은 건드리지 않으니, 직접 쓴 메모는 따로 두어도 됩니다.
+- 지금 바로 만들기: `npm run twin`
+
+**비공개 GitHub 저장소로 자동 저장** (변경 이력이 남고, 다른 컴퓨터에서 받아 볼 수 있음)
+```bash
+cd data/twin
+git init -b main
+gh repo create <저장소이름> --private --source=. --remote=origin   # 반드시 --private
+```
+이후에는 서버가 바뀔 때마다 자동으로 커밋하고, 2분 간격으로 GitHub 에 올립니다(인터넷이 끊기면 모아 두었다가 다시 올림). GitHub 웹에서 직접 고치면 올리기가 막히니 고치지 마세요. 다른 컴퓨터에서는 `git clone` 으로 받고 `git pull` 로 최신 내용을 받습니다.
+
+### 5-5. 다른 Mac(예: 맥미니)으로 서버 옮기기
+코드는 고칠 필요가 없습니다. 경로는 모두 프로그램 폴더와 홈 폴더 기준입니다.
+1. 새 Mac 에 Homebrew·Node.js 22 이상·cloudflared 를 설치하고, 프로그램 폴더를 복사한 뒤(`data/` 제외) `npm install && npm run build`.
+2. **기존 Mac 에서 먼저 멈춥니다**: `zsh scripts/mac/seltec-tunnel.sh uninstall` → `zsh scripts/mac/seltec-service.sh uninstall`. (두 Mac 이 같은 터널에 동시에 붙으면 접속이 두 DB 로 나뉘어 들어갑니다.)
+3. 기존 Mac 의 `data/` 폴더 전체(DB·발행 문서·`secret.key`·`twin/`)를 새 Mac 의 같은 자리로 복사합니다.
+4. 새 Mac: `zsh scripts/mac/seltec-service.sh install`.
+5. 기존 Mac 의 `~/.cloudflared/` 폴더를 새 Mac 의 같은 자리로 복사하고 `zsh scripts/mac/seltec-tunnel.sh setup <접속 주소>` (같은 터널·같은 주소를 그대로 씁니다).
+6. 바깥 주소로 접속해 확인. 트윈 저장소의 GitHub 인증(`gh auth login`)도 새 Mac 에서 한 번 해 둡니다.
+
 ---
 
 ## 6. 백업
@@ -166,6 +193,7 @@ zsh scripts/mac/seltec-service.sh status | uninstall
 | `data/quotation.db` | 견적·고객사·가격·발송 이력 DB |
 | `data/files/` | 발행 PDF, 견적 데이터(JSON), 브로셔·기술자료·현장 사진 |
 | `data/secret.key` | SMTP 비밀번호·API 키 암호화 키 (**잃어버리면 비밀번호를 다시 입력해야 함**) |
+| `data/twin/` | 디지털 트윈(MD) — DB 에서 자동으로 다시 만들 수 있음 (5-4) |
 
 프로그램을 멈춘 뒤 `data/` 폴더 전체를 외장 드라이브·NAS 에 복사하세요. 복원은 폴더를 되돌려 놓고 `npm start`.
 
@@ -186,6 +214,6 @@ server/     API 서버 (Express + SQLite), PDF 생성, 메일 발송, AI
 shared/     금액 계산·공식 견적서 양식 (화면 미리보기와 PDF 가 같은 양식 사용)
 web/        화면 (React)
 tests/      자동 테스트
-scripts/    E2E 테스트, 아이콘 만들기, 비밀번호 재설정, Mac 자동 실행·Cloudflare 터널 (scripts/mac/)
+scripts/    E2E 테스트, 아이콘 만들기, 비밀번호 재설정, 디지털 트윈, Mac 자동 실행·Cloudflare 터널 (scripts/mac/)
 docs/       개발 완료 보고서, 화면 캡처
 ```
