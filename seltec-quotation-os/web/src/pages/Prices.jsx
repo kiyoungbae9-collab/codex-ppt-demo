@@ -71,17 +71,22 @@ export function ItemForm({ domain, row, initial, items, categories, onClose, onS
   const hasSpecTable = needSpec;
   const groups = [...new Set((items || []).map((i) => i.group_name).filter(Boolean))].sort();
   const priceChanged = row?.approved_price != null && f.price !== '' && Number(f.price) !== row.approved_price;
-  const save = async () => {
+  // '견적 작성에 사용'을 끈 채 새로 등록하거나, 쓰던 품목을 끄려고 하면 한 번 확인한다
+  const [askInactive, setAskInactive] = useState(false);
+  const turningOff = f.active === 0 && (!row || row.active !== 0);
+  const save = async (confirmed = false, over = {}) => {
     const miss = [];
     if (!String(f.name || '').trim()) miss.push('품목명');
     if (needSpec && !String(f.specification || '').trim()) miss.push('규격');
     if (product && !String(f.spec || '').trim()) miss.push('단위');
     if (product && (f.price === '' || f.price === null || f.price === undefined)) miss.push('표준견적가');
     if (miss.length) return toast(`${miss.join(', ')}을(를) 입력하세요.`, 'err');
+    if (turningOff && !confirmed && over.active === undefined) return setAskInactive(true);
     try {
       const { specRows, ...rest } = f;
       const body = {
         ...rest,
+        ...over,
         product_ids: linkable ? f.product_ids || [] : [],
         group_name: linkable ? f.group_name || '' : null,
         spec_details: hasSpecTable ? specRows : [],
@@ -96,8 +101,28 @@ export function ItemForm({ domain, row, initial, items, categories, onClose, onS
     }
   };
   const products = (items || []).filter((i) => i.category === 'product' && i.id !== row?.id);
+  if (askInactive) {
+    return (
+      <Modal
+        title="'견적 작성에 사용'이 꺼져 있습니다"
+        onClose={() => setAskInactive(false)}
+        footer={
+          <>
+            <button className="btn" onClick={() => setAskInactive(false)}>돌아가기</button>
+            <button className="btn" onClick={() => { setAskInactive(false); save(true); }} data-testid="save-inactive">미사용으로 저장</button>
+            <button className="btn primary" onClick={() => { setAskInactive(false); setF({ ...f, active: 1 }); save(true, { active: 1 }); }} data-testid="save-active">사용으로 저장</button>
+          </>
+        }
+      >
+        <p style={{ marginTop: 0 }}>
+          <b>{f.name}</b>을(를) 미사용으로 저장하면 견적서를 작성할 때 {isProduct ? '[제품 추가]' : '[옵션/부품 추가]'} 목록에 나오지 않습니다.
+        </p>
+        <p className="muted small" style={{ marginBottom: 0 }}>단종 등으로 더 이상 견적에 쓰지 않을 때만 미사용으로 저장하세요. 다시 쓰려면 [수정]에서 '견적 작성에 사용'을 체크하면 됩니다.</p>
+      </Modal>
+    );
+  }
   return (
-    <Modal title={row ? '품목 수정' : '품목 등록'} size="lg" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={save} data-testid="item-save">저장</button></>}>
+    <Modal title={row ? '품목 수정' : '품목 등록'} size="lg" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn primary" onClick={() => save()} data-testid="item-save">저장</button></>}>
       <div className="grid2">
         <div className="form wide">
           <label className="req">분류</label>
@@ -156,7 +181,7 @@ export function ItemForm({ domain, row, initial, items, categories, onClose, onS
           <label>정렬 순서</label>
           <input className="inp" type="number" value={f.sort ?? 100} onChange={on('sort')} />
           <label>사용</label>
-          <label className="row"><input type="checkbox" checked={f.active !== 0} onChange={(e) => setF({ ...f, active: e.target.checked ? 1 : 0 })} /> 견적 작성에 사용</label>
+          <label className="row"><input type="checkbox" checked={f.active !== 0} onChange={(e) => setF({ ...f, active: e.target.checked ? 1 : 0 })} data-testid="item-active" /> 견적 작성에 사용</label>
         </div>
         <div className="form wide">
           <label>설명</label>
