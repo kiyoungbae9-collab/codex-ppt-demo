@@ -435,7 +435,7 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
         <div className="ed-actions">
           {!readOnly && (
             <>
-              <button className="btn" onClick={() => save().catch(() => {})} disabled={Boolean(busy)} data-testid="btn-save">
+              <button className="btn" onClick={() => save().catch(() => {})} disabled={Boolean(busy)} data-testid="btn-save" data-enter-save>
                 {busy === 'save' ? <span className="spin" /> : <Icon name="save" size={16} />} 임시저장
               </button>
               <button className="btn" onClick={() => previewPdf()} disabled={Boolean(busy)} data-testid="btn-preview">
@@ -472,7 +472,7 @@ export default function QuoteEditor({ businessType: typeProp, quoteId, query = {
       )}
 
       <div className="ed-grid">
-        <div className="ed-center">{type === 'SERVICE' ? <ServiceForm ctx={ctx} /> : <ProductForm ctx={ctx} />}</div>
+        <div className="ed-center" data-enter-scope>{type === 'SERVICE' ? <ServiceForm ctx={ctx} /> : <ProductForm ctx={ctx} />}</div>
         <RightPanel
           businessType={type} data={data} bundle={bundle} version={version} quoteNoText={bundle ? bundle.quote.quote_no : previewNo}
           company={settings?.company} vatRate={vatRate} minRows={settings?.quote?.minRows} docs={docs} readOnly={readOnly}

@@ -72,7 +72,7 @@ export default function Equipment({ query = {} }) {
       </div>
       <div className="split">
         <Card bodyClass="p0">
-          <div style={{ padding: 10 }}><input className="inp" placeholder="모델명, 제조번호, 고객사" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div style={{ padding: 10 }}><input className="inp" data-enter="off" placeholder="모델명, 제조번호, 고객사" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           {list.error && <ErrorBox error={list.error} />}
           {list.loading && !list.data && <Spinner />}
           {rows.map((e) => (

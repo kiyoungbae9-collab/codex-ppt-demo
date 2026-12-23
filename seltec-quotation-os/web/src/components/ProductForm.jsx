@@ -234,7 +234,7 @@ function ItemsTable({ ctx }) {
           </colgroup>
           <thead>
             <tr>
-              <th><input type="checkbox" checked={sel.length > 0 && sel.length === allIds.length} onChange={(e) => setSel(e.target.checked ? allIds : [])} /></th>
+              <th><input type="checkbox" data-enter="skip" checked={sel.length > 0 && sel.length === allIds.length} onChange={(e) => setSel(e.target.checked ? allIds : [])} /></th>
               <th>No.</th><th>품목</th><th>규격</th><th>수량</th><th>단가 (원)</th><th>공급가액 (원)</th><th>비고</th>
             </tr>
           </thead>
@@ -246,7 +246,7 @@ function ItemsTable({ ctx }) {
               return (
                 <Fragment key={g.id}>
                   <tr className={`group ${sel.includes(g.id) ? 'sel' : ''}`}>
-                    <td className="c f-sel"><input type="checkbox" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} aria-label="선택" /></td>
+                    <td className="c f-sel"><input type="checkbox" data-enter="skip" checked={sel.includes(g.id)} onChange={() => toggle(g.id)} aria-label="선택" /></td>
                     <td className="c f-no">{gi + 1}</td>
                     <td className="name f-name">
                       <div className="row" style={{ gap: 2 }}>
@@ -263,7 +263,7 @@ function ItemsTable({ ctx }) {
                   {!collapsed[g.id] &&
                     g.children.map((c) => (
                       <tr key={c.id} className={`child ${sel.includes(c.id) ? 'sel' : ''}`}>
-                        <td className="c f-sel"><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label="선택" /></td>
+                        <td className="c f-sel"><input type="checkbox" data-enter="skip" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label="선택" /></td>
                         <td className="c muted small f-no">{PRODUCT_LINE_KINDS[c.kind] ? <span title={PRODUCT_LINE_KINDS[c.kind]}>{PRODUCT_LINE_KINDS[c.kind].slice(0, 2)}</span> : ''}</td>
                         <td className="name f-name">{cell(c, 'name')}</td>
                         <td className="c f-spec" data-label="규격">{cell(c, 'spec', { c: true })}</td>

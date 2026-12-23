@@ -42,7 +42,7 @@ function ProductChecks({ products, value, onChange }) {
   const toggle = (id) => onChange(set.has(id) ? [...set].filter((x) => x !== id) : [...set, id]);
   return (
     <div>
-      <div className="check-list" data-testid="item-products">
+      <div className="check-list" data-testid="item-products" data-enter-group>
         {products.map((p) => (
           <label key={p.id} className="row"><input type="checkbox" checked={set.has(p.id)} onChange={() => toggle(p.id)} /> {p.name}{!p.active && <span className="muted small">(미사용)</span>}</label>
         ))}
@@ -252,16 +252,18 @@ export function PriceDetail({ itemId, onClose, onChanged }) {
           </div>
           {canManage ? (
             <Card title="가격 등록">
-              <div className="row" style={{ flexWrap: 'wrap' }}>
-                <div style={{ width: 160 }}><MoneyInput value={f.price} onChange={(v) => setF({ ...f, price: v })} placeholder="단가 (원)" data-testid="price-input" /></div>
-                <input className="inp" type="date" style={{ width: 150 }} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} title="적용 시작일" />
-                <input className="inp grow" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="등록 사유 (예: 2027년 단가 조정)" />
-                <button className="btn primary" onClick={submit} data-testid="price-submit">등록</button>
+              <div data-enter-scope>
+                <div className="row" style={{ flexWrap: 'wrap' }}>
+                  <div style={{ width: 160 }}><MoneyInput value={f.price} onChange={(v) => setF({ ...f, price: v })} placeholder="단가 (원)" data-testid="price-input" /></div>
+                  <input className="inp" type="date" style={{ width: 150 }} value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} title="적용 시작일" />
+                  <input className="inp grow" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="등록 사유 (예: 2027년 단가 조정)" />
+                  <button className="btn primary" onClick={submit} data-testid="price-submit" data-enter-save>등록</button>
+                </div>
+                <label className="row small" style={{ marginTop: 8 }}>
+                  <input type="checkbox" checked={f.approve} onChange={(e) => setF({ ...f, approve: e.target.checked })} data-testid="price-approve-now" />
+                  바로 공식 단가로 적용 (끄면 승인 대기로 등록되어 다른 승인권자가 확인 후 승인)
+                </label>
               </div>
-              <label className="row small" style={{ marginTop: 8 }}>
-                <input type="checkbox" checked={f.approve} onChange={(e) => setF({ ...f, approve: e.target.checked })} data-testid="price-approve-now" />
-                바로 공식 단가로 적용 (끄면 승인 대기로 등록되어 다른 승인권자가 확인 후 승인)
-              </label>
             </Card>
           ) : (
             <div className="alert info"><Icon name="info" size={15} /> 가격 등록·승인은 승인권자(관리자) 권한이 필요합니다.</div>

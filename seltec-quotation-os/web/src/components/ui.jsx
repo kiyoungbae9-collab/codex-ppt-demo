@@ -243,6 +243,9 @@ export function MoneyInput({ value, onChange, className = 'inp num', readOnly, .
 export function Combo({ value, onText, options, onPick, placeholder, allowNew = true, readOnly, icon = 'search', inputProps = {} }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  // 들어온 뒤 글자를 쳤거나 ↑↓로 고른 경우에만 엔터로 항목을 고릅니다.
+  // 그냥 엔터를 누르면 고르지 않고 다음 칸으로 넘어갑니다(빈 칸에서 첫 항목이 잘못 들어가는 일 방지).
+  const typed = useRef(false);
   const q = String(value || '').trim();
   const list = useMemo(() => {
     const f = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
@@ -256,19 +259,27 @@ export function Combo({ value, onText, options, onPick, placeholder, allowNew = 
         value={value || ''}
         placeholder={placeholder}
         readOnly={readOnly}
-        onFocus={() => !readOnly && setOpen(true)}
+        onFocus={() => {
+          typed.current = false;
+          if (!readOnly) setOpen(true);
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
+          typed.current = true;
           onText(e.target.value);
           setOpen(true);
           setHi(0);
         }}
         onKeyDown={(e) => {
           if (!open) return;
-          if (e.key === 'ArrowDown') setHi((h) => Math.min(h + 1, list.length - 1));
-          if (e.key === 'ArrowUp') setHi((h) => Math.max(h - 1, 0));
-          if (e.key === 'Enter' && list[hi]) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
+            typed.current = true;
+            setHi((h) => (e.key === 'ArrowDown' ? Math.min(h + 1, list.length - 1) : Math.max(h - 1, 0)));
+          }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && typed.current && list[hi]) {
+            e.preventDefault();
+            typed.current = false;
             onPick(list[hi]);
             setOpen(false);
           }

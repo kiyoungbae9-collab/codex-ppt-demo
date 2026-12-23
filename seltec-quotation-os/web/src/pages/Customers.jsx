@@ -208,7 +208,7 @@ export default function Customers({ query = {} }) {
       </div>
       <div className="split">
         <Card bodyClass="p0">
-          <div style={{ padding: 10 }}><input className="inp" placeholder="고객사 검색" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div style={{ padding: 10 }}><input className="inp" data-enter="off" placeholder="고객사 검색" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           {error && <ErrorBox error={error} />}
           {loading && !data && <Spinner />}
           {data?.map((c) => (

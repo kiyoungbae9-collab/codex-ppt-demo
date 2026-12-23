@@ -30,7 +30,7 @@ function SaveBar({ onSave, disabled, children }) {
   return (
     <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
       {children}
-      <button className="btn primary" disabled={disabled} onClick={onSave}><Icon name="save" size={15} />저장</button>
+      <button className="btn primary" disabled={disabled} onClick={onSave} data-enter-save><Icon name="save" size={15} />저장</button>
     </div>
   );
 }
@@ -195,7 +195,7 @@ function SmtpTab({ settings, isAdmin, onSaved }) {
           <Card title="연결 확인">
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn" disabled={Boolean(busy)} onClick={() => run('verify')}>{busy === 'verify' && <span className="spin" />}서버 로그인 확인</button>
-              <input className="inp grow" placeholder="테스트 메일 받을 주소" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+              <input className="inp grow" data-enter="off" placeholder="테스트 메일 받을 주소" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
               <button className="btn" disabled={Boolean(busy) || !testTo} onClick={() => run('test')}>{busy === 'test' && <span className="spin" />}테스트 발송</button>
             </div>
             {result && (

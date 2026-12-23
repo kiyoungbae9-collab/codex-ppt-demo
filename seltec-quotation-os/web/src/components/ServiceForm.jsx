@@ -290,7 +290,7 @@ export default function ServiceForm({ ctx }) {
   const auto = (
     <div className="stack" style={{ gap: 6 }}>
       <div className="small muted">대상 장비·요청/증상·작업 범위·일정·보증 조건은 AS 견적서의 정해진 칸에 자동으로 들어갑니다.</div>
-      <div className="row small muted">
+      <div className="row small muted" data-enter-group>
         자동 반영:
         {Object.entries(flagLabels).map(([k, l]) => (
           <label key={k} className="row" style={{ gap: 4 }}>
