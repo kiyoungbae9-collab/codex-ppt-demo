@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1e3b34" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <!-- 핸드폰 '홈 화면에 추가' 아이콘·이름 -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- 짧은 주소 /install → 설치 화면 -->
+    <script>if (location.pathname.replace(/\/+$/, '') === '/install') location.replace('/install.html');</script>
+    <!-- 핸드폰 '홈 화면에 추가'·PC 설치 아이콘·이름. Cloudflare Access 뒤에서도 읽히도록 로그인 쿠키를 함께 보낸다 -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="SELTEC 견적" />
     <meta name="mobile-web-app-capable" content="yes" />

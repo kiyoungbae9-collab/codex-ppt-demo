@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3b34" />
+  <title>SELTEC 견적 — 설치</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <!-- Cloudflare Access 뒤에서도 읽히도록 로그인 쿠키를 함께 보낸다 -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="SELTEC 견적" />
+  <style>
+    :root { --brand: #1e3b34; --bg: #f1f4f2; --ink: #1d2421; --muted: #5d6a64; --line: #d9e0dc; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+      background: var(--bg); color: var(--ink);
+      font: 16px/1.6 Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    }
+    main { width: 100%; max-width: 440px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 32px 24px 24px; text-align: center; }
+    .logo { width: 72px; height: 72px; border-radius: 16px; }
+    h1 { font-size: 22px; margin: 14px 0 4px; }
+    .lead { margin: 0 0 22px; color: var(--muted); }
+    button.primary {
+      width: 100%; min-height: 54px; border: 0; border-radius: 12px; cursor: pointer;
+      background: var(--brand); color: #fff; font: inherit; font-size: 18px; font-weight: 700;
+    }
+    button.primary:disabled { opacity: .45; cursor: default; }
+    button.primary:focus-visible, a:focus-visible { outline: 3px solid #7fb3a3; outline-offset: 2px; }
+    #status { min-height: 1.6em; margin: 14px 0 0; font-weight: 600; }
+    #status.ok { color: #1c6b3f; }
+    .steps { text-align: left; background: #f6f8f7; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 16px; }
+    .steps h2 { font-size: 15px; margin: 0 0 6px; }
+    .steps ol { margin: 0; padding-left: 20px; }
+    .steps li + li { margin-top: 4px; }
+    .steps p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    b.key { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-weight: 700; }
+    .open { display: inline-block; margin-top: 18px; color: var(--brand); font-weight: 600; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="/icons/icon-192.png" alt="" width="72" height="72" />
+    <h1>SELTEC 견적 앱 설치</h1>
+    <p class="lead" id="lead">한 번 설치하면 바탕화면 아이콘으로 바로 엽니다.</p>
+
+    <button class="primary" id="install" type="button" disabled>바탕화면에 설치</button>
+    <p id="status" role="status" aria-live="polite">설치 준비 중…</p>
+
+    <!-- 카카오톡 등 앱 안의 브라우저 -->
+    <div class="steps" id="inapp" hidden>
+      <h2>이 화면은 메신저 안의 브라우저입니다</h2>
+      <ol>
+        <li>오른쪽 위(또는 아래)의 <b class="key">⋮</b> 나 <b class="key">공유</b> 를 누릅니다.</li>
+        <li><b>다른 브라우저로 열기</b>(크롬·삼성 인터넷·엣지)를 누릅니다.</li>
+        <li>열린 화면에서 <b>[설치]</b>를 누릅니다.</li>
+      </ol>
+    </div>
+
+    <!-- 설치 확인창이 뜨지 않을 때: 브라우저별 순서 -->
+    <div class="steps" id="manual" hidden>
+      <h2 id="manual-title">직접 설치하기</h2>
+      <ol id="manual-steps"></ol>
+      <p id="manual-note"></p>
+    </div>
+
+    <div class="steps" id="after" hidden>
+      <h2>설치가 끝났습니다</h2>
+      <ol>
+        <li>견적 앱이 따로 창으로 열립니다. 처음 한 번만 로그인하세요(<b>로그인 상태 유지</b> 켜기).</li>
+        <li id="after-icon">다음부터는 바탕화면의 <b>SELTEC 견적</b> 아이콘을 누르면 됩니다.</li>
+      </ol>
+      <p id="after-edge" hidden>엣지에서 설치했다면, 설치 뒤 나오는 창에서 <b>‘바탕 화면 바로 가기 만들기’</b> 를 켜 주세요.</p>
+    </div>
+
+    <a class="open" href="/#/dashboard">설치하지 않고 바로 열기</a>
+  </main>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent;
+      var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      if (standalone) { location.replace('/#/dashboard'); return; }
+
+      var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var android = /Android/i.test(ua);
+      var mobile = ios || android;
+      var kakao = /KAKAOTALK/i.test(ua);
+      var inApp = kakao || /NAVER\(inapp|DaumApps|Line\/|FBAN|FBAV|Instagram|; wv\)/i.test(ua);
+      var edge = /Edg\//.test(ua);
+      var samsung = /SamsungBrowser/i.test(ua);
+      var firefox = /Firefox\//.test(ua);
+      var safari = /Safari\//.test(ua) && !/Chrome|CriOS|Edg|SamsungBrowser|Firefox|FxiOS/.test(ua);
+
+      var btn = document.getElementById('install');
+      var status = document.getElementById('status');
+      var where = mobile ? '홈 화면' : '바탕화면';
+      btn.textContent = where + '에 설치';
+      document.getElementById('lead').textContent = '한 번 설치하면 ' + where + ' 아이콘으로 바로 엽니다.';
+      document.getElementById('after-icon').innerHTML = '다음부터는 ' + where + '의 <b>SELTEC 견적</b> 아이콘을 누르면 됩니다.';
+      if (edge) document.getElementById('after-edge').hidden = false;
+
+      function say(text, ok) { status.textContent = text; status.className = ok ? 'ok' : ''; }
+      function show(id) { document.getElementById(id).hidden = false; }
+
+      if (inApp) {
+        say('메신저 안에서는 설치할 수 없습니다.');
+        show('inapp');
+        if (kakao && mobile) {
+          // 카카오톡: 기본 브라우저로 다시 연다 (한 번만 자동, 버튼으로 다시)
+          var ext = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+          btn.textContent = '다른 브라우저로 열기';
+          btn.disabled = false;
+          btn.onclick = function () { location.href = ext; };
+          if (!sessionStorage.getItem('seltec-kakao-out')) { sessionStorage.setItem('seltec-kakao-out', '1'); location.href = ext; }
+        }
+        return;
+      }
+
+      function manual() {
+        var steps = [], note = '';
+        if (ios) {
+          steps = ['아래(아이패드는 위)의 <b class="key">공유</b> 버튼을 누릅니다.', '<b>홈 화면에 추가</b> 를 누릅니다.', '오른쪽 위 <b>추가</b> 를 누릅니다.'];
+          if (!safari) note = '아이폰은 사파리에서 열어야 설치됩니다.';
+        } else if (samsung) {
+          steps = ['아래의 <b class="key">≡</b> 메뉴를 누릅니다.', '<b>현재 페이지 추가</b> → <b>홈 화면</b> 을 누릅니다.'];
+          note = '주소창에 내려받기 모양 설치 아이콘이 보이면 그것을 눌러도 됩니다.';
+        } else if (android) {
+          steps = ['오른쪽 위 <b class="key">⋮</b> 메뉴를 누릅니다.', '<b>홈 화면에 추가</b> → <b>설치</b> 를 누릅니다.'];
+        } else if (edge) {
+          steps = ['오른쪽 위 <b class="key">⋯</b> 메뉴를 누릅니다.', '<b>앱</b> → <b>이 사이트를 앱으로 설치</b> 를 누릅니다.', '설치 뒤 나오는 창에서 <b>바탕 화면 바로 가기 만들기</b> 를 켭니다.'];
+        } else if (firefox) {
+          steps = ['파이어폭스는 설치를 지원하지 않습니다.', '크롬이나 엣지로 이 주소를 열어 주세요.'];
+        } else {
+          steps = ['주소창 오른쪽 끝의 <b>설치 아이콘</b>(모니터 모양)을 누르거나,', '오른쪽 위 <b class="key">⋮</b> → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b> 를 누릅니다.'];
+          note = '이미 설치했다면 바탕화면이나 시작 메뉴의 SELTEC 견적 아이콘으로 여세요.';
+        }
+        document.getElementById('manual-steps').innerHTML = steps.map(function (s) { return '<li>' + s + '</li>'; }).join('');
+        document.getElementById('manual-note').textContent = note;
+        document.getElementById('manual-note').hidden = !note;
+        show('manual');
+      }
+
+      var deferred = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferred = e;
+        btn.disabled = false;
+        document.getElementById('manual').hidden = true;
+        say('위 버튼을 누르고, 나오는 창에서 [설치]를 누르세요.');
+      });
+      window.addEventListener('appinstalled', function () {
+        deferred = null;
+        btn.disabled = true;
+        say('설치했습니다.', true);
+        document.getElementById('manual').hidden = true;
+        show('after');
+      });
+      btn.addEventListener('click', function () {
+        if (!deferred) { manual(); return; }
+        var e = deferred;
+        e.prompt();
+        e.userChoice.then(function (r) {
+          if (r.outcome === 'accepted') { say('설치했습니다.', true); show('after'); btn.disabled = true; }
+          else { say('설치를 취소했습니다. 다시 하려면 아래 순서로 하세요.'); manual(); }
+        });
+        deferred = null;
+      });
+
+      // 확인창을 쓸 수 없는 브라우저(아이폰·파이어폭스 등)나 이미 설치한 경우: 직접 하는 순서를 보여 준다
+      setTimeout(function () {
+        if (deferred || !document.getElementById('after').hidden) return;
+        btn.disabled = false;
+        say(ios ? '아이폰은 아래 순서로 추가합니다.' : '설치 확인창이 뜨지 않으면 아래 순서로 하세요.');
+        manual();
+      }, ios || firefox ? 300 : 3000);
+    })();
+  </script>
+</body>
+</html>
