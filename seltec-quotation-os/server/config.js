@@ -23,7 +23,7 @@ export const TWIN_DIR = path.resolve(process.env.SELTEC_TWIN_DIR || path.join(DA
 export const TWIN_PUSH_MINUTES = Number(process.env.SELTEC_TWIN_PUSH_MINUTES || 2);
 
 // 운영을 다른 컴퓨터로 옮긴 뒤 남은 옛 사본: data/MOVED.txt 가 있으면 서버와 관리 도구가 DB 를 열지 않는다.
-// 옛 자료로 서버가 켜져 같은 터널·트윈 저장소에 붙는 일을 막는다. 되돌릴 때만 이 파일을 지운다(README 5-6).
+// 옛 자료로 서버가 켜져 같은 터널·트윈 저장소에 붙는 일을 막는다. 되돌릴 때만 이 파일을 지운다(README「옛 사본 잠그기」).
 export const MOVED_PATH = path.join(DATA_DIR, 'MOVED.txt');
 export function movedNotice() {
   if (!fs.existsSync(MOVED_PATH)) return null;

@@ -11,7 +11,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 APP_DIR="$(pwd)"
-# 운영을 다른 서버로 옮긴 옛 사본(data/MOVED.txt)에서는 켜거나 아이콘을 다시 만들지 않는다 (README 5-6)
+# 운영을 다른 서버로 옮긴 옛 사본(data/MOVED.txt)에서는 터널을 연결하지 않는다 (README「옛 사본 잠그기」)
 if [ -f "$APP_DIR/data/MOVED.txt" ]; then
   case "${1:-status}" in
     setup|restart)
