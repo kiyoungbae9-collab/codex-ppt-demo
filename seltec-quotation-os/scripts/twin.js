@@ -1,6 +1,11 @@
 // 디지털 트윈(MD)을 지금 바로 만들고, 트윈 폴더가 git 저장소이면 커밋·push 한다.
 // 사용: npm run twin   (서버가 켜져 있어도 됩니다. 평소에는 서버가 자동으로 합니다.)
 process.env.TZ = process.env.TZ || 'Asia/Seoul';
+const { movedNotice } = await import('../server/config.js');
+if (movedNotice()) {
+  console.log(movedNotice());
+  process.exit(1);
+}
 const { openDb } = await import('../server/db.js');
 const { TWIN_DIR } = await import('../server/config.js');
 const { writeTwin, commitTwin, pushTwin } = await import('../server/twin.js');

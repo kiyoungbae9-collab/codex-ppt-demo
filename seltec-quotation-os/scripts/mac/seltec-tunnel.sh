@@ -11,6 +11,15 @@
 set -e
 cd "$(dirname "$0")/../.."
 APP_DIR="$(pwd)"
+# 운영을 다른 서버로 옮긴 옛 사본(data/MOVED.txt)에서는 켜거나 아이콘을 다시 만들지 않는다 (README 5-6)
+if [ -f "$APP_DIR/data/MOVED.txt" ]; then
+  case "${1:-status}" in
+    setup|restart)
+      echo; cat "$APP_DIR/data/MOVED.txt"; echo
+      echo "(data/MOVED.txt 파일이 있어 이 컴퓨터에서는 '$1' 을(를) 하지 않습니다)"
+      exit 1 ;;
+  esac
+fi
 NAME="seltec-quotation"
 LABEL="kr.seltec.tunnel"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -34,6 +43,8 @@ case "${1:-status}" in
     ID="$(tunnel_id)"
     if [ -z "$ID" ]; then "$CF" tunnel create "$NAME" >/dev/null; ID="$(tunnel_id)"; fi
     [ -z "$ID" ] && { echo "터널을 만들지 못했습니다."; exit 1; }
+    # 터널 열쇠가 없으면(서버를 옮기며 지운 경우 등) Cloudflare 에서 다시 받는다
+    [ -f "$HOME/.cloudflared/$ID.json" ] || "$CF" tunnel token --cred-file "$HOME/.cloudflared/$ID.json" "$ID"
     "$CF" tunnel route dns "$NAME" "$HOSTNAME"
     cat > "$CONF" <<YML
 # SELTEC 견적 앱 Cloudflare 터널 (scripts/mac/seltec-tunnel.sh 가 만듦)

@@ -1,5 +1,13 @@
 process.env.TZ = process.env.TZ || 'Asia/Seoul';
 
+// 운영을 다른 컴퓨터로 옮겼으면(data/MOVED.txt) 옛 자료로 켜지지 않는다
+const { movedNotice } = await import('./config.js');
+const moved = movedNotice();
+if (moved) {
+  console.error(moved);
+  process.exit(1);
+}
+
 const { openDb, one } = await import('./db.js');
 const { seedBase, seedDemo, INITIAL_ADMIN } = await import('./seed.js');
 const { createApp } = await import('./app.js');

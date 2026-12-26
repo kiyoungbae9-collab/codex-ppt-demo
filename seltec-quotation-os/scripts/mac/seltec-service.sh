@@ -14,6 +14,15 @@
 set -e
 cd "$(dirname "$0")/../.."
 APP_DIR="$(pwd)"
+# 운영을 다른 서버로 옮긴 옛 사본(data/MOVED.txt)에서는 켜거나 아이콘을 다시 만들지 않는다 (README 5-6)
+if [ -f "$APP_DIR/data/MOVED.txt" ]; then
+  case "${1:-status}" in
+    install|restart|desktop-app)
+      echo; cat "$APP_DIR/data/MOVED.txt"; echo
+      echo "(data/MOVED.txt 파일이 있어 이 컴퓨터에서는 '$1' 을(를) 하지 않습니다)"
+      exit 1 ;;
+  esac
+fi
 LABEL="kr.seltec.quotation"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 UID_NUM="$(id -u)"

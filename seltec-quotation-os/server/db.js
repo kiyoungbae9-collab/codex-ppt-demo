@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, DB_PATH, FILES_DIR, ROOT } from './config.js';
+import { DATA_DIR, DB_PATH, FILES_DIR, ROOT, movedNotice } from './config.js';
 
 let db;
 
 export function openDb(file = DB_PATH) {
+  const moved = movedNotice();
+  if (moved) throw Object.assign(new Error(moved), { code: 'SELTEC_MOVED' });
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(FILES_DIR, { recursive: true });
   db = new DatabaseSync(file);

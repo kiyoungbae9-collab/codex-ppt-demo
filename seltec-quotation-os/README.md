@@ -161,6 +161,8 @@ AI 기능을 쓰면 견적 내용(고객사·품목·증상 등)이 Anthropic AP
 
 서버(견적 앱과 `data/` 폴더)는 **Mac 1대**에서 돌고, 다른 PC·핸드폰은 브라우저로 접속합니다. 모두 같은 데이터를 봅니다.
 
+> 운영 서버를 다른 컴퓨터(예: 사내 Linux 서버의 Docker)로 옮겼다면, 옛 컴퓨터의 사본은 **5-6** 대로 잠가 둡니다. 옛 사본은 옮기기 직전의 자료라서, 켜면 견적과 기록이 두 곳으로 갈라집니다.
+
 ### 5-1. Mac 자동 실행 + 바탕화면 아이콘
 ```bash
 zsh scripts/mac/seltec-service.sh install      # 로그인하면 자동 실행 (터미널 창 없음), 전원 연결 중 잠자기 방지
@@ -230,6 +232,27 @@ gh repo create <저장소이름> --private --source=. --remote=origin   # 반드
 4. 새 Mac: `zsh scripts/mac/seltec-service.sh install`.
 5. 기존 Mac 의 `~/.cloudflared/` 폴더를 새 Mac 의 같은 자리로 복사하고 `zsh scripts/mac/seltec-tunnel.sh setup <접속 주소>` (같은 터널·같은 주소를 그대로 씁니다).
 6. 바깥 주소로 접속해 확인. 트윈 저장소의 GitHub 인증(`gh auth login`)도 새 Mac 에서 한 번 해 둡니다.
+7. 기존 Mac 에 `data/MOVED.txt` 를 두어 옛 사본을 잠급니다(5-6).
+
+### 5-6. 서버를 옮긴 뒤 — 옛 컴퓨터의 사본 잠그기 (`data/MOVED.txt`)
+서버를 옮기면 옛 컴퓨터에 남은 프로그램 폴더와 `data/` 는 **옮기기 직전의 옛 자료**입니다. 실수로 켜면 옛 자료로 견적을 쓰게 되고, 같은 터널·트윈 저장소에 붙어 접속과 기록이 둘로 갈라집니다. 그래서 옛 컴퓨터의 `data/` 에 `MOVED.txt` 를 둡니다.
+- 내용은 안내 문구입니다. 예: `견적 앱은 2026-12-25 부터 사내 서버에서 돕니다. 바탕화면 'SELTEC 견적' 아이콘을 쓰세요.`
+- 이 파일이 있으면 아래는 모두 안내 문구만 보여 주고 멈춥니다. DB 는 열지 않습니다.
+  - 서버(`npm start`, launchd 자동 실행), `SELTEC 견적 시작.command`
+  - `비밀번호 재설정.command`(`npm run reset-password`), `npm run twin`
+  - `seltec-service.sh install·restart·desktop-app`, `seltec-tunnel.sh setup·restart`
+- 옛 컴퓨터에 남은 견적 터널 열쇠(`~/.cloudflared/<터널ID>.json`, `seltec-quotation.yml`)는 지웁니다. 새 서버가 같은 열쇠를 갖고 있고, 필요하면 Cloudflare 에서 다시 받을 수 있습니다. `~/.cloudflared/cert.pem`(계정 열쇠)은 다른 앱의 터널 설정에도 쓰이면 남겨 둡니다.
+
+**되돌리기** — 새 서버가 고장 나 옛 컴퓨터로 돌아올 때만 합니다.
+1. 새 서버의 견적 앱과 터널을 먼저 멈춥니다. 두 곳이 같은 터널에 붙으면 접속이 두 DB 로 나뉩니다.
+2. 옛 컴퓨터의 지금 DB 를 따로 백업합니다: `sqlite3 data/quotation.db ".backup data/quotation-before-restore.db"`.
+3. 새 서버 백업 중 가장 최근 DB 를 `data/quotation.db` 로 놓고, 발행 문서(`data/files/`)도 같은 백업에서 되돌립니다.
+4. `data/MOVED.txt` 를 지웁니다.
+5. 자동 실행을 꺼 두었다면 켭니다: `launchctl enable gui/$(id -u)/kr.seltec.quotation` · `launchctl enable gui/$(id -u)/kr.seltec.tunnel`
+6. `zsh scripts/mac/seltec-service.sh install` → `zsh scripts/mac/seltec-tunnel.sh setup <접속 주소>`
+   - 계정 열쇠(`cert.pem`)가 없으면 먼저 `zsh scripts/mac/seltec-tunnel.sh login`.
+   - 터널 열쇠가 없으면 setup 이 `cloudflared tunnel token --cred-file` 로 다시 받습니다.
+7. 바깥 주소로 접속해 확인합니다.
 
 ---
 

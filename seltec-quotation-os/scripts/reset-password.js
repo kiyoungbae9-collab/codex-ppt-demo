@@ -6,6 +6,11 @@
 import readline from 'node:readline';
 import { Writable } from 'node:stream';
 
+const { movedNotice } = await import('../server/config.js');
+if (movedNotice()) {
+  console.log(movedNotice());
+  process.exit(1);
+}
 const { openDb, closeDb, one, all, run } = await import('../server/db.js');
 const { hashPassword } = await import('../server/security.js');
 const { DB_PATH } = await import('../server/config.js');
