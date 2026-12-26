@@ -100,6 +100,11 @@ test('메일 자동 작성: 수신자·제목·본문·첨부 후보', async () 
   assert.ok(c.html.includes('31,553,500'), '합계 금액');
   const pdf = c.attachments.find((a) => a.fileId === issued.pdfFileId);
   assert.ok(pdf && pdf.required, '공식 견적서 PDF 필수 첨부');
+  // 업체명: 메일 제목과 첨부 파일명
+  assert.match(c.subject, /^\[\(주\)셀텍\] 티티에스 - 가공라인 절삭유 자동희석 설비 도입 견적서 송부 \(SEL-Q-P-\d{8}-001 V1\.0\)$/);
+  assert.match(pdf.name, /^견적서_티티에스_SEL-Q-P-\d{8}-001_V1\.0\.pdf$/);
+  const dl = await admin.get(`/api/files/${issued.pdfFileId}?download=1`);
+  assert.equal(decodeURIComponent(dl.headers.get('content-disposition').split("''")[1]), pdf.name, '내려받기 파일명');
 });
 
 test('SMTP 연결 확인(verify)', async () => {
@@ -120,6 +125,9 @@ test('발송 성공: 실제 SMTP 전송, PDF 첨부 포함, 발송 기록·상�
   assert.deepEqual(m.to.sort(), ['buyer@example.com', 'cc@example.com']);
   assert.match(m.raw, /Content-Type: application\/pdf/i);
   assert.match(m.raw, /Content-Disposition: attachment;\s+filename/i);
+  const sent = (await admin.get(`/api/emails/${r.data.id}`)).data;
+  assert.match(sent.attachments[0].name, /^견적서_티티에스_/, '발송 기록의 첨부 이름');
+  assert.match(sent.subject, /티티에스 - /);
   assert.match(m.raw, /Content-Type: text\/plain/i, '텍스트 대체 본문 포함');
   const q = (await admin.get(`/api/quotes/${issued.quoteId}`)).data;
   assert.equal(q.quote.status, 'sent');

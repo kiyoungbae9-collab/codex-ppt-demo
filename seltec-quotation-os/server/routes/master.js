@@ -5,6 +5,7 @@ import { all, one, run, tx } from '../db.js';
 import { HttpError, requireRole } from '../auth.js';
 import { decidePrice, getItem, listItems, pendingPrices, requestPrice, saveItemWithPrice } from '../catalog.js';
 import { absolutePath, decodeUploadName, fileRecord, storeFile } from '../storage.js';
+import { issuedFileName } from '../filenames.js';
 import { docRelDir, docRow, removeDocument, replaceDocument, setDocType } from '../documents.js';
 import { nextReceiptNo } from '../quotes.js';
 import { DOC_TYPES, AS_TICKET_STATUS, SERVICE_TYPES } from '../../shared/constants.js';
@@ -277,7 +278,7 @@ r.get('/files/:id', (req, res) => {
   if (!f) throw new HttpError(404, '파일을 찾을 수 없습니다.');
   const disposition = req.query.download ? 'attachment' : 'inline';
   res.setHeader('Content-Type', f.mime || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(f.original_name)}`);
+  res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(issuedFileName(f.id) || f.original_name)}`);
   res.setHeader('X-File-SHA256', f.sha256);
   res.sendFile(absolutePath(f));
 });

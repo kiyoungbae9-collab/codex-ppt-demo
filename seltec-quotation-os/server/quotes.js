@@ -7,6 +7,7 @@ import { PRODUCT_PDF_MARGIN, QUOTE_DOC_FORM, SERVICE_PDF_MARGIN, renderQuoteHtml
 import { getSetting } from './settings.js';
 import { embeddedFontCss, htmlToPdf } from './pdf.js';
 import { storeFile } from './storage.js';
+import { issuedPdfName } from './filenames.js';
 import { companyLogoDataUri } from './branding.js';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -381,9 +382,10 @@ export async function issueVersion(quoteId, versionId, { data: rawData, confirmW
     const cur = one('SELECT status FROM quote_versions WHERE id = ?', versionId);
     if (cur.status === 'issued') throw new HttpError(409, '이미 공식 발행된 버전입니다.', 'ISSUED_VERSION_IMMUTABLE');
     const relDir = storageDir(quote, data, v.label);
-    const pdfFile = storeFile({ relDir, fileName: `견적서_${quote.quote_no}_${v.label}.pdf`, buffer: quotePdf, mime: 'application/pdf', category: 'quote_pdf', userId: user.id });
+    const pdfName = (kind) => issuedPdfName(kind, { quoteNo: quote.quote_no, label: v.label, customerName: data.header?.customerName });
+    const pdfFile = storeFile({ relDir, fileName: pdfName('quote'), buffer: quotePdf, mime: 'application/pdf', category: 'quote_pdf', userId: user.id });
     const detailFile = detailPdf
-      ? storeFile({ relDir, fileName: `기술지원내역서_${quote.quote_no}_${v.label}.pdf`, buffer: detailPdf, mime: 'application/pdf', category: 'tech_detail_pdf', userId: user.id })
+      ? storeFile({ relDir, fileName: pdfName('detail'), buffer: detailPdf, mime: 'application/pdf', category: 'tech_detail_pdf', userId: user.id })
       : null;
     const snapshot = { quoteNo: quote.quote_no, version: v.label, revisionType: v.revision_type, issuedAt: new Date().toISOString(), totals: t, data };
     storeFile({ relDir, fileName: `견적데이터_${quote.quote_no}_${v.label}.json`, buffer: Buffer.from(JSON.stringify(snapshot, null, 2)), mime: 'application/json', category: 'quote_data', userId: user.id });

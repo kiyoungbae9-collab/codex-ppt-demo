@@ -4,6 +4,7 @@ import { all, one, run } from './db.js';
 import { HttpError } from './auth.js';
 import { getSetting, smtpPassword } from './settings.js';
 import { fileRecord, readFile } from './storage.js';
+import { issuedFileName, issuedPdfName } from './filenames.js';
 import { computeQuote, formatKoreanDate, formatWon } from '../shared/calc.js';
 import { DOC_TYPES } from '../shared/constants.js';
 import { allNotes, esc } from '../shared/quoteTemplate.js';
@@ -100,8 +101,9 @@ function candidateAttachments(quote, version, data) {
     const f = fileRecord(fileId);
     if (f) out.push({ fileId, name: name || f.original_name, size: f.size, kind, checked, required });
   };
-  add(version.pdf_file_id, null, '공식 견적서 PDF', true, true);
-  add(version.detail_pdf_file_id, null, '기술지원 내역서', true);
+  const pdfName = (kind) => issuedPdfName(kind, { quoteNo: quote.quote_no, label: version.label, customerName: data.header?.customerName });
+  add(version.pdf_file_id, pdfName('quote'), '공식 견적서 PDF', true, true);
+  add(version.detail_pdf_file_id, pdfName('detail'), '기술지원 내역서', true);
   const selected = new Set(data.attachments || []);
   const docs = selected.size
     ? all(`SELECT d.*, f.original_name FROM documents d JOIN files f ON f.id = d.file_id WHERE d.active = 1 AND d.id IN (${[...selected].map(() => '?').join(',')})`, ...selected)
@@ -195,7 +197,8 @@ ${para(fill(typeTpl.closing, vars))}
     toName: [h.customerName, h.contactName].filter(Boolean).join(' '),
     cc: ccList.join(', '),
     bcc: bccList.join(', '),
-    subject: fill(typeTpl.subject, vars),
+    // 업체명이 비어도 '[(주)셀텍] - 건명' 처럼 남지 않게
+    subject: fill(typeTpl.subject, vars).replace(/^(\[[^\]]*\])\s*-\s+/, '$1 '),
     html,
     attachments: candidateAttachments(quote, version, data),
     links,
@@ -269,7 +272,7 @@ export async function sendQuoteEmail(quoteId, versionId, payload, user) {
   const atts = fileIds.map((id) => {
     if (!allowed.has(id)) throw new HttpError(400, '첨부할 수 없는 파일이 포함되어 있습니다.');
     const f = fileRecord(id);
-    return { fileId: f.id, name: f.original_name, size: f.size, mime: f.mime, sha256: f.sha256 };
+    return { fileId: f.id, name: issuedFileName(f.id) || f.original_name, size: f.size, mime: f.mime, sha256: f.sha256 };
   });
   const html = String(payload.html || '');
   const { id } = run(

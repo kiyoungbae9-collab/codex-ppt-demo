@@ -159,7 +159,7 @@ test('공식 발행: PDF 생성·보관 경로·SHA-256, 발행본 수정 불가
 
   const dir = path.join(app.dir, 'files', 'quotes', '티티에스', '제품도입', '가공라인 절삭유 자동희석 설비 도입', quote.quote_no, 'V1.0');
   const files = fs.readdirSync(dir).sort();
-  assert.deepEqual(files, [`견적데이터_${quote.quote_no}_V1.0.json`, `견적서_${quote.quote_no}_V1.0.pdf`]);
+  assert.deepEqual(files, [`견적데이터_${quote.quote_no}_V1.0.json`, `견적서_티티에스_${quote.quote_no}_V1.0.pdf`]);
   const snap = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8'));
   assert.equal(snap.totals.supply, 28685000);
   assert.ok(snap.data.companySnapshot.name);

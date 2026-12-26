@@ -45,13 +45,13 @@ export const DEFAULTS = {
   },
   email: {
     PRODUCT: {
-      subject: '[(주)셀텍] {project} 견적서 송부 ({quoteNo} {version})',
+      subject: '[(주)셀텍] {customer} - {project} 견적서 송부 ({quoteNo} {version})',
       greeting:
         '안녕하십니까, {customer} {contact}님.\n인간의 삶의 질과 환경을 생각하는 기업 (주)셀텍입니다.\n\n귀사의 무궁한 발전을 기원하며, 요청하신 {project} 관련 제품 도입 견적서를 아래와 같이 송부드립니다.',
       closing: '검토 후 궁금하신 사항이나 사양 조정이 필요하시면 언제든지 연락 주시기 바랍니다.\n감사합니다.',
     },
     SERVICE: {
-      subject: '[(주)셀텍] {equipment} AS·기술지원 견적서 송부 ({quoteNo} {version})',
+      subject: '[(주)셀텍] {customer} - {equipment} AS·기술지원 견적서 송부 ({quoteNo} {version})',
       greeting:
         '안녕하십니까, {customer} {contact}님.\n(주)셀텍 기술지원팀입니다.\n\n접수해 주신 장비 AS 및 기술지원 요청({receiptNo})에 대하여 점검 내용과 작업 범위, 견적을 아래와 같이 안내드립니다.',
       closing: '작업 일정은 견적 승인 후 협의하여 확정하겠습니다. 추가로 확인이 필요한 사항은 연락 주시기 바랍니다.\n감사합니다.',
@@ -67,6 +67,25 @@ export const DEFAULTS = {
 
 const SECRET_KEYS = new Set(['smtp_pass', 'anthropic_api_key']);
 
+// 예전 기본 메일 제목(업체명 없음). 메일 문구 화면에서 다른 칸만 고쳐 저장하면 이 제목이 그대로 저장되어 있으므로
+// 이 값이면 새 기본 제목을 쓴다. 직접 바꿔 저장한 제목은 그대로 둔다.
+const LEGACY_EMAIL_SUBJECTS = {
+  PRODUCT: ['[(주)셀텍] {project} 견적서 송부 ({quoteNo} {version})'],
+  SERVICE: ['[(주)셀텍] {equipment} AS·기술지원 견적서 송부 ({quoteNo} {version})'],
+};
+
+function dropLegacy(key, stored) {
+  if (key !== 'email' || !stored) return stored;
+  const out = { ...stored };
+  for (const [type, olds] of Object.entries(LEGACY_EMAIL_SUBJECTS)) {
+    if (out[type] && olds.includes(out[type].subject)) {
+      out[type] = { ...out[type] };
+      delete out[type].subject;
+    }
+  }
+  return out;
+}
+
 function deepMerge(base, over) {
   if (Array.isArray(base) || typeof base !== 'object' || base === null) return over === undefined ? base : over;
   const out = { ...base };
@@ -79,7 +98,7 @@ function deepMerge(base, over) {
 export function getSetting(key) {
   const row = one('SELECT value FROM settings WHERE key = ?', key);
   if (SECRET_KEYS.has(key)) return row ? decryptSecret(row.value) : '';
-  const stored = row ? JSON.parse(row.value) : undefined;
+  const stored = dropLegacy(key, row ? JSON.parse(row.value) : undefined);
   return DEFAULTS[key] !== undefined ? deepMerge(DEFAULTS[key], stored) : stored;
 }
 
